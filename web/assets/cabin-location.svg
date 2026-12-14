@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" font-family="'Avenir Next','Segoe UI',Roboto,Arial,sans-serif">
+  <rect width="720" height="300" rx="16" fill="#dff0f2"/>
+  <rect y="226" width="720" height="74" fill="#0d4d5c"/>
+  <path d="M60 170H676L632 250H112Q78 250 60 170z" fill="#0b2233"/>
+  <g fill="#fff"><rect x="100" y="142" width="530" height="28"/><rect x="120" y="112" width="480" height="28"/><rect x="140" y="82" width="420" height="28"/></g>
+  <path d="M190 82l10-38h46l-4 38z" fill="#ff6b4a"/>
+  <rect x="262" y="112" width="200" height="58" fill="#ff6b4a"/>
+  <g fill="#0d4d5c"><path d="M112 152h150v7H112zM130 122h132v7H130zM150 93h400v7H150zM462 152h150v7H462zM462 122h126v7H462z"/></g>
+  <text x="362" y="148" text-anchor="middle" font-size="20" font-weight="700" fill="#0b2233">Least motion</text>
+  <g font-size="18" font-weight="600" fill="#fff" text-anchor="middle"><text x="150" y="206">Aft</text><text x="362" y="206">Midship</text><text x="590" y="206">Forward</text></g>
+  <path d="M0 232q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0V300H0z" fill="#0d4d5c"/>
+  <text x="362" y="276" text-anchor="middle" font-size="17" fill="#dff0f2">Side view of a typical ship. Lower and central moves least.</text>
+</svg>

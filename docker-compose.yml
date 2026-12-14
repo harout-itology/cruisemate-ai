@@ -1,0 +1,21 @@
+services:
+  web:
+    image: nginx:1.28-alpine
+    container_name: cruisemate-web
+    ports:
+      - "8080:80"
+    environment:
+      # Public address of the site, no trailing slash. Used in the canonical
+      # link, social preview tags, robots.txt and sitemap.xml.
+      SITE_URL: ${SITE_URL:-http://localhost:8080}
+      # Only substitute SITE_* in the template, so nginx's own $variables survive.
+      NGINX_ENVSUBST_FILTER: "^SITE_"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped

@@ -1,0 +1,13 @@
+{
+  "name": "CruiseMate AI",
+  "short_name": "CruiseMate",
+  "description": "Ask about cruise lines, ships, categories, decks and cabins.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2f8f8",
+  "theme_color": "#0d4d5c",
+  "icons": [
+    { "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
