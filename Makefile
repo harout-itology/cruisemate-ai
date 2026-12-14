@@ -9,12 +9,12 @@ install: ## Download what is needed and start the site
 	@[ -f .env ] || cp .env.example .env
 	docker compose pull
 	docker compose up -d
-	@echo "Site started: http://localhost:8080"
+	@echo "Site started: http://localhost"
 
 # Recreates the container, so nginx, docker-compose.yml and .env changes apply.
 restart: ## Restart the site and apply config changes
 	docker compose up -d --force-recreate
-	@echo "Site restarted: http://localhost:8080"
+	@echo "Site restarted: http://localhost"
 
 stop: ## Stop the site
 	docker compose down

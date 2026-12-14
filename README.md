@@ -4,13 +4,13 @@ A chat site that answers cruise questions. It is front end only for now: there i
 
 ## Run it
 
-You need Docker running, `make`, and port 8080 free.
+You need Docker running, `make`, and port 80 free.
 
 ```sh
 make install
 ```
 
-Then open http://localhost:8080.
+Then open http://localhost.
 
 | Command | What it does |
 | --- | --- |
