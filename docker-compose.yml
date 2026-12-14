@@ -3,11 +3,11 @@ services:
     image: nginx:1.28-alpine
     container_name: cruisemate-web
     ports:
-      - "8080:80"
+      - "80:80"
     environment:
       # Public address of the site, no trailing slash. Used in the canonical
       # link, social preview tags, robots.txt and sitemap.xml.
-      SITE_URL: ${SITE_URL:-http://localhost:8080}
+      SITE_URL: ${SITE_URL:-http://localhost}
       # Only substitute SITE_* in the template, so nginx's own $variables survive.
       NGINX_ENVSUBST_FILTER: "^SITE_"
     volumes:
