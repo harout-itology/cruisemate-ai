@@ -21,6 +21,8 @@ testpaths = ["tests"]
 
 [project.scripts]
 cruisemate-ingest = "cruisemate_ingest.cli:main"
+cruisemate-embed = "cruisemate_ingest.embed:main"
+cruisemate-load = "cruisemate_ingest.load:main"
 cruisemate-migrate = "cruisemate_ingest.migrate:main"
 
 [build-system]
