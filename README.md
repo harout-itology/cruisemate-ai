@@ -49,6 +49,7 @@ On your own machine keep the defaults from `.env.example` (`SITE_ADDRESS=http://
 - `docker-compose.yml`: runs nginx and Caddy
 - `Caddyfile`: the HTTPS front door for cruisemate.am
 - `ingest/`: downloads the chatbot's source files from S3 and splits them into chunks
+- `db/migrations/`: the database tables, one SQL file per change
 
 ## Adding a backend later
 
@@ -89,3 +90,15 @@ How the files are split:
 - **FAQ pages**: each question and its answer is one section, titled with the headings above it ("Carnival Cruise Line FAQ: Eating & Drinks > What are my dining options?"). Long answers are split at paragraphs into chunks of at most 500 tokens with about 60 tokens of overlap, and every chunk starts with the title.
 - **Deck plans**: one chunk per page, which is usually one deck, with the page text and a stateroom count. Norwegian's PDFs have no text layer, so they produce no chunks.
 - **CSVs**: lines and ships become short chunks and clean tables; ports stay a table.
+
+## Database
+
+The chatbot's Postgres runs on RDS and is private, so from a laptop you reach it through an SSH tunnel via the server. Set `DATABASE_URL` and the `SSH_TUNNEL_*` settings in `.env` (see `.env.example`), and the commands below open the tunnel, run, and close it. If you already have a tunnel open on that port, they use it. On the server, point `DATABASE_URL` at the database directly and leave `SSH_TUNNEL_SERVER` empty.
+
+| Command | What it does |
+|---|---|
+| `make migrate` | Creates the database if needed, then runs every migration that has not run yet |
+| `make migrate-status` | Lists each migration as ran or pending |
+| `make migrate-rollback` | Undoes the last batch |
+
+Migrations are plain SQL files in `db/migrations/`, run in name order. Each has a `-- migrate:up` part and a `-- migrate:down` part, and runs in one transaction. The `schema_migrations` table records which ran. To change the schema, add a new file such as `0004_add_x.sql`. Don't edit one that already ran: `make migrate-status` flags it as changed.
