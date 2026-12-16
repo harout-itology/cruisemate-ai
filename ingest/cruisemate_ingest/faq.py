@@ -66,8 +66,17 @@ def _strings(tag: Tag) -> list[NavigableString]:
     return [s for s in tag.find_all(string=True) if not isinstance(s, Comment) and s.strip()]
 
 
+_BR = "\u2028"  # stands in for <br> while other line breaks are collapsed
+
+
+def _flat(text: str) -> str:
+    """Read text the way a browser shows it: line breaks in the HTML source are
+    spaces, and only <br> starts a new line."""
+    return normalize("\n".join(" ".join(part.split()) for part in text.split(_BR)))
+
+
 def _text(tag: Tag) -> str:
-    return normalize(tag.get_text(" "))
+    return _flat(tag.get_text(" "))
 
 
 def _bold_lead(tag: Tag) -> str:
@@ -77,7 +86,7 @@ def _bold_lead(tag: Tag) -> str:
         if not _in(s, {"b", "strong"}, tag):
             break
         lead.append(str(s))
-    return normalize(" ".join(lead))
+    return _flat(" ".join(lead))
 
 
 def _clean_heading(text: str) -> str:
@@ -103,13 +112,14 @@ class _Reader:
             self.events.append((level, text))
 
     def body(self, text: str) -> None:
+        """Takes text already read with _text or _flat."""
         text = normalize(text)
         if text and not _NOISE.match(text):
             self.events.append((0, text))
 
     def flush(self) -> None:
         if self._inline:
-            self.body(" ".join(self._inline))
+            self.body(_flat(" ".join(self._inline)))
             self._inline = []
 
     def leaf(self, tag: Tag) -> None:
@@ -172,6 +182,8 @@ class _Reader:
 def _clean_soup(soup: BeautifulSoup) -> None:
     for tag in soup(_DROP_TAGS):
         tag.decompose()
+    for br in soup("br"):
+        br.replace_with(_BR)
     for tag in soup.find_all(True):
         if tag.decomposed or tag.attrs is None:
             continue
