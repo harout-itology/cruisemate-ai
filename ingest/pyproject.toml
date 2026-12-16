@@ -1,0 +1,26 @@
+[project]
+name = "cruisemate-ingest"
+version = "0.1.0"
+description = "Downloads CruiseMate source files from S3 and splits them into chunks for retrieval"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.12",
+    "boto3>=1.35",
+    "lxml>=5.3",
+    "pypdf>=5.1",
+    "python-dotenv>=1.0",
+    "tiktoken>=0.8",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[project.scripts]
+cruisemate-ingest = "cruisemate_ingest.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

@@ -48,7 +48,44 @@ On your own machine keep the defaults from `.env.example` (`SITE_ADDRESS=http://
 - `nginx/`: the web server config
 - `docker-compose.yml`: runs nginx and Caddy
 - `Caddyfile`: the HTTPS front door for cruisemate.am
+- `ingest/`: downloads the chatbot's source files from S3 and splits them into chunks
 
 ## Adding a backend later
 
 The API the site expects is described at the top of `web/app.js`. To connect one, add a `chat` service to `docker-compose.yml`, enable `/chat` in `nginx/default.conf.template` and add a similar block for `/feedback`, then set `USE_MOCK` to `false` in `web/app.js`.
+
+## Source data and chunks
+
+The chatbot's sources (cruise-line FAQ pages, deck-plan PDFs and three CSVs) are in a private S3 bucket. They are copied from cruise-line sites and the CSVs hold business data, so they are never committed.
+
+You need [uv](https://docs.astral.sh/uv/) and AWS credentials that can read the bucket. Put the bucket name in `.env`:
+
+```sh
+SOURCE_BUCKET=your-bucket-name
+```
+
+Then:
+
+```sh
+make chunk                    # download changed files to data/raw/, write data/processed/
+make chunk ARGS=--upload      # the same, then upload the results to processed/ in the bucket
+make test                     # run the ingest tests
+```
+
+The first run downloads about 535 MB; later runs only download files whose ETag changed.
+
+What it writes to `data/processed/`:
+
+| File | What it holds |
+| --- | --- |
+| `chunks.jsonl` | Text to embed: FAQ answers, deck-plan pages, one entry per cruise line and per ship. Each has a stable `id`, `kind`, `text`, `title`, `source_key`, `source_url`, `line_code` and `metadata` |
+| `tables/cruise_lines.jsonl`, `tables/ships.jsonl` | The CSVs without commission, API addresses and query strings |
+| `tables/ports.jsonl` | Port id, name and country, for lookups |
+| `tables/cabins.jsonl` | One row per stateroom listing in the deck plans, for exact lookups. `page_deck` is the deck the page is labelled with; Holland America pages also list cabins of other decks, so treat it as a hint there |
+| `manifest.json` | Counts, chunk settings and the ETag of every source file |
+
+How the files are split:
+
+- **FAQ pages**: each question and its answer is one section, titled with the headings above it ("Carnival Cruise Line FAQ: Eating & Drinks > What are my dining options?"). Long answers are split at paragraphs into chunks of at most 500 tokens with about 60 tokens of overlap, and every chunk starts with the title.
+- **Deck plans**: one chunk per page, which is usually one deck, with the page text and a stateroom count. Norwegian's PDFs have no text layer, so they produce no chunks.
+- **CSVs**: lines and ships become short chunks and clean tables; ports stay a table.
