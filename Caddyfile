@@ -1,0 +1,8 @@
+cruisemate.am {
+	encode gzip
+	reverse_proxy web:80
+}
+
+www.cruisemate.am {
+	redir https://cruisemate.am{uri} permanent
+}

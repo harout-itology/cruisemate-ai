@@ -2,8 +2,10 @@ services:
   web:
     image: nginx:1.28-alpine
     container_name: cruisemate-web
-    ports:
-      - "80:80"
+    # No host ports: only Caddy faces the internet and reaches nginx over the
+    # internal Docker network.
+    expose:
+      - "80"
     environment:
       # Public address of the site, no trailing slash. Used in the canonical
       # link, social preview tags, robots.txt and sitemap.xml.
@@ -19,3 +21,23 @@ services:
       timeout: 3s
       retries: 3
     restart: unless-stopped
+
+  # Terminates HTTPS for cruisemate.am and forwards to nginx. Gets and renews
+  # Let's Encrypt certificates on its own; they are kept in caddy_data.
+  caddy:
+    image: caddy:2
+    container_name: cruisemate-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

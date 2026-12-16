@@ -24,11 +24,24 @@ After editing files in `web/`, just refresh the browser.
 
 `SITE_URL` in `.env` is the public address of the site, without a trailing slash. Search engines and social previews use it.
 
+## HTTPS
+
+On the server, Caddy sits in front of nginx and serves https://cruisemate.am. It gets and renews Let's Encrypt certificates on its own and keeps them in the `caddy_data` volume, so they survive restarts. `www.cruisemate.am` redirects to `cruisemate.am`.
+
+For this to work:
+
+- The DNS A records for `cruisemate.am` and `www.cruisemate.am` must point to the server's Elastic IP.
+- Ports 80 and 443 must be open to the internet (Let's Encrypt checks over port 80).
+- `SITE_URL` in `.env` should be `https://cruisemate.am`.
+
+Caddy only answers for `cruisemate.am`, so http://localhost no longer shows the site on your own machine.
+
 ## Files
 
 - `web/`: the site, in plain HTML, CSS and JavaScript
 - `nginx/`: the web server config
-- `docker-compose.yml`: runs nginx
+- `docker-compose.yml`: runs nginx and Caddy
+- `Caddyfile`: the HTTPS front door for cruisemate.am
 
 ## Adding a backend later
 
