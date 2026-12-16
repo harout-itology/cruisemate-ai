@@ -27,6 +27,12 @@ services:
   caddy:
     image: caddy:2
     container_name: cruisemate-caddy
+    environment:
+      # Server: cruisemate.am and www.cruisemate.am. Local: http://localhost.
+      SITE_ADDRESS: ${SITE_ADDRESS:-http://localhost}
+      WWW_ADDRESS: ${WWW_ADDRESS:-http://www.localhost}
+      # Where the www address redirects to.
+      SITE_URL: ${SITE_URL:-http://localhost}
     ports:
       - "80:80"
       - "443:443"

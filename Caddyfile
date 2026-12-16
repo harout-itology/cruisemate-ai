@@ -1,8 +1,11 @@
-cruisemate.am {
+# Addresses come from .env. On the server they are bare domain names, so
+# Caddy gets Let's Encrypt certificates; locally they start with http://,
+# so Caddy serves plain HTTP with no certificate.
+{$SITE_ADDRESS} {
 	encode gzip
 	reverse_proxy web:80
 }
 
-www.cruisemate.am {
-	redir https://cruisemate.am{uri} permanent
+{$WWW_ADDRESS} {
+	redir {$SITE_URL}{uri} permanent
 }

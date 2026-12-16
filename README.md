@@ -32,9 +32,15 @@ For this to work:
 
 - The DNS A records for `cruisemate.am` and `www.cruisemate.am` must point to the server's Elastic IP.
 - Ports 80 and 443 must be open to the internet (Let's Encrypt checks over port 80).
-- `SITE_URL` in `.env` should be `https://cruisemate.am`.
+- `.env` on the server must have:
 
-Caddy only answers for `cruisemate.am`, so http://localhost no longer shows the site on your own machine.
+  ```sh
+  SITE_URL=https://cruisemate.am
+  SITE_ADDRESS=cruisemate.am
+  WWW_ADDRESS=www.cruisemate.am
+  ```
+
+On your own machine keep the defaults from `.env.example` (`SITE_ADDRESS=http://localhost`). The `http://` tells Caddy to serve plain HTTP with no certificate, so the site opens at http://localhost as before.
 
 ## Files
 
