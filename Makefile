@@ -1,5 +1,7 @@
 .DEFAULT_GOAL := help
-.PHONY: help install restart stop chunk test migrate migrate-status migrate-rollback
+# Run one target at a time, in the order given: `make chunk embed load` relies on it.
+.NOTPARALLEL:
+.PHONY: help install restart stop chunk embed load test migrate migrate-status migrate-rollback
 
 help: ## Show the available commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -22,7 +24,13 @@ chunk: ## Download the sources from S3 and split them into chunks
 	@command -v uv >/dev/null || { echo "uv is not installed: https://docs.astral.sh/uv/"; exit 1; }
 	cd ingest && uv run cruisemate-ingest $(ARGS)
 
-# The database is private: start the SSH tunnel first (see README).
+embed: ## Turn new or changed chunks into vectors with Titan (Bedrock)
+	cd ingest && uv run cruisemate-embed $(ARGS)
+
+# The database is private: these open the SSH tunnel themselves (see README).
+load: ## Put the tables, chunks and vectors in the database (only what changed)
+	cd ingest && uv run cruisemate-load $(ARGS)
+
 migrate: ## Create the database and any missing tables
 	cd ingest && uv run cruisemate-migrate up
 

@@ -55,6 +55,32 @@ On your own machine keep the defaults from `.env.example` (`SITE_ADDRESS=http://
 
 The API the site expects is described at the top of `web/app.js`. To connect one, add a `chat` service to `docker-compose.yml`, enable `/chat` in `nginx/default.conf.template` and add a similar block for `/feedback`, then set `USE_MOCK` to `false` in `web/app.js`.
 
+## Data pipeline: the order to run the commands
+
+Each step reads what the one before it wrote. The details of each are in the sections below.
+
+**The first time:**
+
+```sh
+make chunk                    # 1. download the sources from S3, split them into chunks
+make embed                    # 2. turn the chunks into vectors with Titan (about $0.01 for everything)
+make migrate                  # 3. create the database and its tables
+make load ARGS="--dry-run"    # 4. see what the load would change, without saving
+make load                     # 5. put the tables, chunks and vectors in the database
+```
+
+**After the source files change:**
+
+```sh
+make chunk embed load
+```
+
+Each step only does the work that changed: `chunk` downloads only changed files, `embed` pays only for new or changed chunks, and `load` sends only the rows that changed.
+
+**After a new file appears in `db/migrations/`:** run `make migrate` before `make load`. `make load` stops and says so if the database is missing a table or column.
+
+`make test` runs the tests at any time.
+
 ## Source data and chunks
 
 The chatbot's sources (cruise-line FAQ pages, deck-plan PDFs and three CSVs) are in a private S3 bucket. They are copied from cruise-line sites and the CSVs hold business data, so they are never committed.
@@ -91,6 +117,10 @@ How the files are split:
 - **Deck plans**: one chunk per page, which is usually one deck, with the page text and a stateroom count. Norwegian's PDFs have no text layer, so they produce no chunks.
 - **CSVs**: lines and ships become short chunks and clean tables; ports stay a table.
 
+## Embeddings
+
+`make embed` turns each chunk's text into 1,024 numbers with Amazon Titan Text Embeddings V2 on Bedrock, and writes them to `data/processed/embeddings.jsonl`. Each line remembers a fingerprint of its text, so a later run only embeds chunks that are new or changed: a text is paid for once. All the chunks together are about 645,000 tokens, roughly $0.01. `make embed ARGS="--limit 5"` embeds only a few, as a test. It needs AWS credentials allowed to call `bedrock:InvokeModel` in us-east-1.
+
 ## Database
 
 The chatbot's Postgres runs on RDS and is private, so from a laptop you reach it through an SSH tunnel via the server. Set `DATABASE_URL` and the `SSH_TUNNEL_*` settings in `.env` (see `.env.example`), and the commands below open the tunnel, run, and close it. If you already have a tunnel open on that port, they use it. On the server, point `DATABASE_URL` at the database directly and leave `SSH_TUNNEL_SERVER` empty.
@@ -98,7 +128,23 @@ The chatbot's Postgres runs on RDS and is private, so from a laptop you reach it
 | Command | What it does |
 |---|---|
 | `make migrate` | Creates the database if needed, then runs every migration that has not run yet |
+| `make load` | Makes the database match `data/processed/`: the tables, the chunks and their vectors. Run `make chunk` and `make embed` first (see [Data pipeline](#data-pipeline-the-order-to-run-the-commands)) |
 | `make migrate-status` | Lists each migration as ran or pending |
 | `make migrate-rollback` | Undoes the last batch |
 
-Migrations are plain SQL files in `db/migrations/`, run in name order. Each has a `-- migrate:up` part and a `-- migrate:down` part, and runs in one transaction. The `schema_migrations` table records which ran. To change the schema, add a new file such as `0004_add_x.sql`. Don't edit one that already ran: `make migrate-status` flags it as changed.
+Migrations are plain SQL files in `db/migrations/`, run in name order. Each has a `-- migrate:up` part and a `-- migrate:down` part, and runs in one transaction. The `schema_migrations` table records which ran. To change the schema, add a new file such as `0005_add_x.sql`. Don't edit one that already ran: `make migrate-status` flags it as changed.
+
+### Loading the data
+
+`make load` adds what is new, updates what changed, deletes what is gone from the files, and leaves the rest alone. Each chunk row keeps a fingerprint of its text, details and embedding, so a re-run sends only the chunks that changed. Everything happens in one transaction: the chatbot sees the old data or the new, never a mix.
+
+- `make load ARGS="--dry-run"` shows what would change, then undoes it.
+- It stops if a chunk has no embedding for its current text: run `make embed` first. `ARGS="--allow-missing"` loads those chunks anyway, without a vector (keyword search only).
+
+Tests that need a database run only when `TEST_DATABASE_URL` points at a throwaway Postgres with pgvector, because they wipe it:
+
+```
+docker run -d --rm --name cm-test -e POSTGRES_PASSWORD=test -p 55432:5432 pgvector/pgvector:pg16
+TEST_DATABASE_URL=postgresql://postgres:test@localhost:55432/cruisemate_test make test
+docker stop cm-test
+```
