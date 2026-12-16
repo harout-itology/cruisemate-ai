@@ -3,7 +3,6 @@
 .idea/
 .vscode/
 *.pem
-Source/
 data/
 .venv/
 __pycache__/
