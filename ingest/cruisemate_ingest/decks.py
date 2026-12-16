@@ -28,6 +28,19 @@ _DECK = re.compile(r"\bDECK\s*(\d{1,2})\b", re.I)
 # A stateroom number: 3 to 5 digits, maybe a category prefix (L101, VB6002, I-8033).
 _CABIN = re.compile(r"(?<![\w.,$/-])([A-Z]{0,2})-?(\d{3,5})(?![\w.%/-])")
 _STUCK = re.compile(r"(?<=\d)(?=[A-Z]{1,2}-?\d)")  # "L109L110" -> "L109 L110"
+# Two neighbouring cabins printed with no space: "52015202" -> "5201 5202",
+# "1262612630" -> "12626 12630". Split only when both halves start like the
+# same deck, so phone numbers and other long numbers stay whole.
+_STUCK_DIGITS = re.compile(r"(?<![\d.,/-])(\d)(\d{3})(\1\d{3})(?![\d.,/%-])|(?<![\d.,/-])(\d\d)(\d{3})(\4\d{3})(?![\d.,/%-])")
+
+
+def _split_stuck_digits(line: str) -> str:
+    def split(m: re.Match) -> str:
+        if m.group(1):
+            return f"{m.group(1)}{m.group(2)} {m.group(3)}"
+        return f"{m.group(4)}{m.group(5)} {m.group(6)}"
+
+    return _STUCK_DIGITS.sub(split, line)
 _CABIN_SEPARATORS = re.compile(r"[\s,&;]+")
 # Map symbols: elevators (E), restrooms (M, W, MW), category codes, bullets.
 _SYMBOLS = re.compile(r"^(?:[A-Z]{1,2}|[^\w\s]+|\d{1,2})(?:\s+(?:[A-Z]{1,2}|[^\w\s]+|\d{1,2}))*$")
@@ -37,7 +50,7 @@ _MIN_BODY = 20  # characters; less than this is only a page title
 
 def _cabin_line(line: str) -> list[str] | None:
     """The stateroom numbers on a line made only of them, or None for any other line."""
-    line = _STUCK.sub(" ", line)
+    line = _split_stuck_digits(_STUCK.sub(" ", line))
     found = [prefix + digits for prefix, digits in _CABIN.findall(line)]
     if not found:
         return None

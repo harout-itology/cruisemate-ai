@@ -30,6 +30,14 @@ def test_cabin_lines():
         assert _cabin_line(prose) is None
 
 
+def test_cabins_printed_with_no_space_are_split():
+    assert _cabin_line("52015202") == ["5201", "5202"]
+    assert _cabin_line("5302 53035304") == ["5302", "5303", "5304"]
+    assert _cabin_line("12183 12177 1217512185") == ["12183", "12177", "12175", "12185"]
+    # Halves that do not start like the same deck are not two cabins.
+    assert _cabin_line("8005227648") is None
+
+
 def test_paragraphs_rejoin_wrapped_lines_and_group_labels():
     lines = [
         "SUSHI", "BAR", "CROW'S NEST",

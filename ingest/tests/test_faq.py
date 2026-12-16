@@ -22,6 +22,11 @@ def test_details_summary():
     assert by_question(html) == {"Is Wi-Fi free?": ["No, packages start at $20."]}
 
 
+def test_source_line_breaks_are_spaces_but_br_is_kept():
+    html = page("<details><summary>Can I bring\nwine?</summary><p>One bottle of\nwine per adult.<br>Ask at\nthe pier.</p></details>")
+    assert by_question(html) == {"Can I bring wine?": ["One bottle of wine per adult.\nAsk at the pier."]}
+
+
 def test_bold_paragraph_question():
     html = page("<p><b>Do I pay a corkage fee?</b></p><p>Not with the open bar package.</p>")
     assert by_question(html) == {"Do I pay a corkage fee?": ["Not with the open bar package."]}
