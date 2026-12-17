@@ -142,14 +142,14 @@ MAX_LINKS = 3
 def links(sources: list[Chunk], numbers: list[int], named: list[dict] = ()) -> list[dict]:
     """The links shown under an answer: the pages of the ships and cruise lines the
     question names, then those of the sources the answer cites (a ship's page for ship
-    and deck plan passages, the line's website for the rest), ships before lines, each
+    and deck plan passages, and the line's website for every passage), ships before lines, each
     once. A general answer names none and cites none, so it gets no link."""
     found: list[dict] = list(named)
     for n in numbers:
         c = sources[n - 1]
         if c.kind in ("ship", "deck_plan") and c.url and c.ship_name:
             found.append({"kind": "ship", "name": c.ship_name, "url": c.url})
-        elif c.line_url and c.line_name:
+        if c.line_url and c.line_name:
             found.append({"kind": "line", "name": c.line_name, "url": c.line_url})
     out: list[dict] = []
     for link in sorted(found, key=lambda link: link["kind"] != "ship"):

@@ -285,6 +285,20 @@ def test_names_match_ships_and_what_visitors_call_lines():
     assert names.find("Is Norwegiana a word?") == []
 
 
+def test_a_named_ship_brings_its_cruise_line_along():
+    names = Names([{"kind": "ship", "name": "Icon of the Seas", "url": "https://icon.example",
+                    "line_name": "Royal Caribbean", "line_url": "https://rc.example"}])
+    assert names.find("How big is Icon of the Seas?") == [
+        {"kind": "ship", "name": "Icon of the Seas", "url": "https://icon.example"},
+        {"kind": "line", "name": "Royal Caribbean", "url": "https://rc.example"}]
+
+
+def test_a_cited_deck_plan_links_the_ship_and_its_line():
+    assert links(CHUNKS, [1]) == [
+        {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"},
+        {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]
+
+
 def test_a_ship_named_like_a_city_needs_the_word_ship():
     names = Names([{"kind": "ship", "name": "Rotterdam", "url": "https://rotterdam.example"}])
     assert names.find("What is there to do in Rotterdam?") == []
