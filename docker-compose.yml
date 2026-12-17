@@ -22,6 +22,31 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # The chat API (api/). No host ports either: Caddy sends /api/* here.
+  api:
+    build: ./api
+    container_name: cruisemate-api
+    expose:
+      - "8000"
+    environment:
+      # On the server: the database host directly. On a laptop the database is
+      # reached through the SSH tunnel (`make tunnel`), so set API_DATABASE_URL
+      # to the same URL with host.docker.internal in place of localhost.
+      DATABASE_URL: ${API_DATABASE_URL:-${DATABASE_URL}}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:?set IP_HASH_SECRET in .env}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      CHAT_MODEL: ${CHAT_MODEL:?set CHAT_MODEL in .env (see .env.example)}
+      CHAT_EFFORT: ${CHAT_EFFORT:-}
+      CHAT_PRICE_INPUT: ${CHAT_PRICE_INPUT:?set CHAT_PRICE_INPUT in .env (see .env.example)}
+      CHAT_PRICE_OUTPUT: ${CHAT_PRICE_OUTPUT:?set CHAT_PRICE_OUTPUT in .env (see .env.example)}
+    volumes:
+      # AWS credentials for Bedrock. Laptop: AWS_DIR=/Users/you/.aws in .env.
+      # Server: leave it unset; the folder is empty and the EC2 IAM role is used.
+      - ${AWS_DIR:-./api/no-aws}:/home/app/.aws:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
   # Terminates HTTPS for cruisemate.am and forwards to nginx. Gets and renews
   # Let's Encrypt certificates on its own; they are kept in caddy_data.
   caddy:
@@ -42,6 +67,7 @@ services:
       - caddy_config:/config
     depends_on:
       - web
+      - api
     restart: unless-stopped
 
 volumes:

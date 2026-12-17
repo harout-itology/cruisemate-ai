@@ -1,12 +1,13 @@
 # CruiseMate AI
 
-A chat site that answers cruise questions. It is front end only for now: there is no backend or AI model yet, and the answers are samples in `web/app.js`.
+A chat site that answers cruise questions. Claude (on Amazon Bedrock) writes the answers through the chat API in `api/`. It answers from general knowledge for now: searching the cruise data in the database comes next.
 
 ## Run it
 
-You need Docker running, `make`, and port 80 free.
+You need Docker running, `make`, [uv](https://docs.astral.sh/uv/), and port 80 free. For the chat to answer, `.env` needs the chat API settings (see [Chat API](#chat-api)), and on a laptop the database tunnel must be open:
 
 ```sh
+make tunnel     # in its own terminal; keep it running
 make install
 ```
 
@@ -15,8 +16,10 @@ Then open http://localhost.
 | Command | What it does |
 | --- | --- |
 | `make install` | Creates `.env` if it is missing, downloads what is needed and starts the site |
-| `make restart` | Applies changes to `.env`, nginx or `docker-compose.yml` |
+| `make restart` | Rebuilds the API and applies changes to `.env`, `api/limits.yaml`, nginx or `docker-compose.yml` |
 | `make stop` | Stops the site |
+| `make logs` | Follows the chat API's logs: one line per answer with its tokens, cost and time |
+| `make tunnel` | Laptop only: keeps the SSH tunnel to the database open for the API |
 
 After editing files in `web/`, just refresh the browser.
 
@@ -46,14 +49,46 @@ On your own machine keep the defaults from `.env.example` (`SITE_ADDRESS=http://
 
 - `web/`: the site, in plain HTML, CSS and JavaScript
 - `nginx/`: the web server config
-- `docker-compose.yml`: runs nginx and Caddy
+- `api/`: the chat API (FastAPI): sends questions to Claude, streams the answers, enforces the limits
+- `docker-compose.yml`: runs nginx, the API and Caddy
 - `Caddyfile`: the HTTPS front door for cruisemate.am
 - `ingest/`: downloads the chatbot's source files from S3 and splits them into chunks
 - `db/migrations/`: the database tables, one SQL file per change
 
-## Adding a backend later
+## Chat API
 
-The API the site expects is described at the top of `web/app.js`. To connect one, add a `chat` service to `docker-compose.yml`, enable `/chat` in `nginx/default.conf.template` and add a similar block for `/feedback`, then set `USE_MOCK` to `false` in `web/app.js`.
+The browser never talks to the model: it sends the question to the API, which checks the limits, asks Claude on Amazon Bedrock, and streams the answer back word by word.
+
+```
+Browser ──POST /api/chat──► Caddy ──► API ──► checks: question length, per-IP limits,
+                                               day / week / month budget (Postgres)
+                                          ──► Claude on Bedrock (question + last 4 exchanges)
+Browser ◄── answer, word by word (Server-Sent Events) ──┘
+                                          ──► saves the answer's cost (Postgres)
+```
+
+- **Routes:** `POST /api/chat`, `POST /api/feedback` (thumbs up or down) and `GET /api/health`. Caddy sends `/api/*` to the API and everything else to nginx. The request and reply formats are described at the top of `web/app.js` and `api/cruisemate_api/app.py`; `/api/docs` shows them too.
+- **Limits:** all the numbers are in `api/limits.yaml`: per IP 10 questions a minute and 50 a day; questions up to 500 characters and answers up to 400 tokens; 4 answers at a time with up to 10 waiting; a budget of $1 a day, $5 a week (from Monday) and $15 a month, in UTC. Change a number, then `make restart`.
+- **The budget can't be overrun:** before each answer the API reserves the most it can cost, and after it writes the real cost, from the tokens Bedrock reports. Questions arriving at once are checked one at a time.
+- **Privacy:** the database never holds the questions, the answers or real IP addresses. The `chat_answers` table keeps, per answer, a keyed hash of the IP, the tokens, the cost and the rating. Hashes are cleared after 2 days, rows deleted after 35.
+- **Conversation:** the page keeps the chat in the tab's session storage (it survives a reload, not closing the tab) and sends the last 4 exchanges with each question, so follow-ups make sense. After 10 questions, or with **New chat**, it starts over.
+- **Model:** set in `.env` with its prices (`CHAT_MODEL`, `CHAT_EFFORT`, `CHAT_PRICE_INPUT`, `CHAT_PRICE_OUTPUT`); the budget uses those prices, so change them together. The API won't start without them. It is Claude Haiku 4.5 for now, because Claude Haiku 5.5 is not yet enabled on the AWS account; `.env.example` shows the lines for 5.5.
+
+### Settings in `.env`
+
+| Setting | What it is |
+|---|---|
+| `IP_HASH_SECRET` | Long random secret for hashing IPs: `openssl rand -hex 32`. Keep it unchanged |
+| `API_DATABASE_URL` | Laptop only: `DATABASE_URL` with `host.docker.internal` in place of `localhost`, used through `make tunnel` |
+| `AWS_DIR` | Laptop only: your AWS settings folder (e.g. `/Users/you/.aws`), for Bedrock. On the server leave it empty: the EC2 instance's IAM role is used |
+| `AWS_REGION` | Bedrock region, `us-east-1` |
+| `CHAT_MODEL` | The Claude model on Bedrock, e.g. `us.anthropic.claude-haiku-4-5-20251001-v1:0` |
+| `CHAT_EFFORT` | Effort level, only for models that take it (`low` for Haiku 5.5); empty for Haiku 4.5 |
+| `CHAT_PRICE_INPUT`, `CHAT_PRICE_OUTPUT` | The model's price in US dollars per million input and output tokens; the budget uses them |
+
+The `chat_answers` table comes from migration `0005`: run `make migrate` once. On the server the API container needs an IAM role allowed to call `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`, with the instance metadata hop limit set to 2 so a container can reach it.
+
+`make test-api` runs the API's tests. Those that need Postgres run only with `TEST_DATABASE_URL` set, as described under [Loading the data](#loading-the-data).
 
 ## Data pipeline: the order to run the commands
 

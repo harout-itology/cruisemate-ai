@@ -9,6 +9,12 @@ const store = {
   get() { try { return localStorage.getItem("theme"); } catch { return null; } },
   set(value) { try { localStorage.setItem("theme", value); } catch { /* private mode */ } },
 };
+/* This tab's conversation: kept across reloads, gone when the tab closes. */
+const conversation = {
+  load() { try { return JSON.parse(sessionStorage.getItem("chat")) ?? []; } catch { return []; } },
+  save(turns) { try { sessionStorage.setItem("chat", JSON.stringify(turns)); } catch { /* private mode */ } },
+};
+
 function applyTheme() {
   root.dataset.theme = store.get() ?? (systemDark.matches ? "dark" : "light");
   document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#071720" : "#f2f8f8";
@@ -22,8 +28,9 @@ systemDark.addEventListener("change", applyTheme);
    The page only knows: `for await (const event of chat(request, signal))`, where
    event is { text } for each piece of the answer, then one { final } at the end.
 
-   To go live, set USE_MOCK to false. chatSSE then sends
-     POST /chat   { "question": "...", "session_id": "..." }
+   chatSSE sends the question with the last few exchanges of this chat, so
+   follow-ups such as "and how big are they?" make sense (api/ answers it):
+     POST /api/chat   { "question": "...", "history": [{ "question": "...", "answer": "..." }] }
    and expects a text/event-stream reply:
      data: {"text": "Hello "}                     one per chunk
      event: done   data: {"answer_id": "...",     end of answer, all fields optional
@@ -31,11 +38,14 @@ systemDark.addEventListener("change", applyTheme);
                           "images":  [{"url": "...", "caption": "..."}]}
      event: error  data: {"message": "..."}
    A refusal (429, 422, 503...) may carry {"message": "..."}, which is shown as is.
-   Thumbs go to POST /feedback  { "answer_id": "...", "rating": "up" | "down" }
+   Thumbs go to POST /api/feedback  { "answer_id": "...", "rating": "up" | "down" }
+   Set USE_MOCK to true to try the page without the API (sample answers).
    ========================================================================== */
-const USE_MOCK = true;
-const CHAT_URL = "/chat";
-const FEEDBACK_URL = "/feedback";
+const USE_MOCK = false;
+const CHAT_URL = "/api/chat";
+const FEEDBACK_URL = "/api/feedback";
+const HISTORY_SENT = 4;     // earlier exchanges sent along with a question
+const CHAT_MAX_TURNS = 10;  // after this many questions, the next one starts a new chat
 const chat = USE_MOCK ? chatMock : chatSSE;
 
 /** An error whose message is written for visitors and safe to show. */
@@ -56,11 +66,11 @@ async function sendFeedback(answerId, rating) {
   if (!response.ok) throw new Error(`Feedback failed (${response.status})`);
 }
 
-async function* chatSSE({ question, sessionId }, signal) {
+async function* chatSSE({ question, history }, signal) {
   const response = await fetch(CHAT_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ question, session_id: sessionId }),
+    body: JSON.stringify({ question, history: history.slice(-HISTORY_SENT) }),
     signal,
   });
   if (!response.ok) {
@@ -324,11 +334,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const emma = makeEmma();
-  const sessionId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   let request = null; // AbortController while an answer is in progress
+  let turns = conversation.load(); // [{ question, answer, answer_id, rating? }] of this chat, oldest first
 
   /* Asking */
   async function ask(question) {
+    if (turns.length >= CHAT_MAX_TURNS) newChat(`That was ${CHAT_MAX_TURNS} questions, so this one starts a new chat.`);
     const controller = request = new AbortController();
     setBusy(true);
     $("answers").hidden = false;
@@ -347,7 +358,8 @@ document.addEventListener("DOMContentLoaded", () => {
     let final = {};
     let failure = null;
     try {
-      for await (const event of chat({ question, sessionId }, controller.signal)) {
+      const history = turns.map(({ question, answer }) => ({ question, answer }));
+      for await (const event of chat({ question, history }, controller.signal)) {
         if (event.final) { final = event.final; break; }
         if (!answer) { emma.set("talking"); emma.say(""); entry.start(); }
         answer += event.text;
@@ -365,12 +377,38 @@ document.addEventListener("DOMContentLoaded", () => {
     entry.finish(answer, { stopped, final, problem, retry: () => { entry.node.remove(); ask(question); } });
     status.textContent = problem ? problem : stopped ? "Stopped." : `Emma says: ${entry.text()}`;
 
+    if (!failure && !stopped) {
+      turns.push({ question, answer, answer_id: final.answer_id });
+      conversation.save(turns);
+    }
     request = null;
     setBusy(false);
     if (failure) emma.set("sorry", 2600);
     else if (stopped) { sound.fx("stop"); emma.set("idle"); }
     else emma.set("delight", 1500);
     emma.say(failure ? "Sorry about that." : "", 2600);
+  }
+
+  /** Forget this chat: the answers on the page and what is sent with the next question. */
+  function newChat(note) {
+    turns = [];
+    conversation.save(turns);
+    log.replaceChildren();
+    $("answers").hidden = true;
+    document.body.classList.remove("has-chat");
+    status.textContent = note;
+  }
+
+  /** After a reload, show this tab's earlier answers again. */
+  function restore() {
+    if (!turns.length) return;
+    $("answers").hidden = false;
+    document.body.classList.add("has-chat");
+    for (const { question, answer, answer_id, rating } of turns) {
+      const entry = makeEntry(question);
+      entry.finish(answer, { stopped: false, final: { answer_id, rating }, problem: null });
+      log.prepend(entry.node);
+    }
   }
 
   function setBusy(busy) {
@@ -404,7 +442,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (src) body.append(el("figure", {}, el("img", { src: src.href, alt: caption }), el("figcaption", { className: "note" }, caption)));
         }
         if (final.sources?.length) body.append(sourceList(final.sources));
-        if (final.answer_id) body.append(feedbackRow(final.answer_id));
+        if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating));
         if (problem) {
           const again = el("button", { type: "button", className: "retry" }, "Try again");
           again.addEventListener("click", () => { if (!request) retry(); });
@@ -424,20 +462,25 @@ document.addEventListener("DOMContentLoaded", () => {
     return el("div", { className: "sources" }, sources.length > 1 ? "Sources: " : "Source: ", list);
   }
 
-  function feedbackRow(answerId) {
-    const label = el("span", {}, "Was this helpful?");
+  const thanks = (rating) => (rating === "up" ? "Thanks, glad it helped." : "Thanks, I'll use that to improve.");
+
+  /** Thumbs for one answer. saved: the rating given before a reload, if any. */
+  function feedbackRow(answerId, saved) {
+    const label = el("span", {}, saved ? thanks(saved) : "Was this helpful?");
     const row = el("div", { className: "feedback" }, label);
     for (const [rating, name] of [["up", "Yes, helpful"], ["down", "No, not helpful"]]) {
       const button = el("button", { type: "button", className: rating });
       button.setAttribute("aria-label", name);
-      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", String(rating === saved));
       button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-8c1.700 0 2.800 1.300 2.500 3L13 9h5.500c1.300 0 2.200 1.200 1.900 2.400l-1.700 7c-.2.900-1 1.600-2 1.600H7"/></svg>';
       button.addEventListener("click", async () => {
         sound.fx("tap");
         try {
           await sendFeedback(answerId, rating);
           row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
-          label.textContent = rating === "up" ? "Thanks, glad it helped." : "Thanks, I'll use that to improve.";
+          label.textContent = thanks(rating);
+          const turn = turns.find((t) => t.answer_id === answerId);
+          if (turn) { turn.rating = rating; conversation.save(turns); } // keep it across reloads
           if (rating === "up" && !request) emma.set("delight", 1500);
         } catch {
           label.textContent = "That did not go through. Please try again.";
@@ -467,6 +510,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (matchMedia("(hover: none)").matches) input.blur(); // put the phone keyboard away
     ask(question);
   });
+
+  $("new-chat").addEventListener("click", () => {
+    if (request) request.abort();
+    sound.fx("tap");
+    newChat("Started a new chat.");
+    input.focus();
+  });
+  restore();
   input.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
