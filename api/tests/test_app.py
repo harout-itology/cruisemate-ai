@@ -8,7 +8,8 @@ import httpx
 import pytest
 
 from cruisemate_api.app import client_ip, create_app, estimate_tokens, hash_ip
-from cruisemate_api.llm import Answer, messages, Turn
+from cruisemate_api.llm import Answer, Turn, cited, messages, with_sources
+from cruisemate_api.search import Chunk, Found, search_text
 from cruisemate_api.settings import load_limits
 from cruisemate_api.store import Refused
 
@@ -42,8 +43,9 @@ class FakeModel:
         self.pieces, self.stop_reason, self.error, self.delay = pieces, stop_reason, error, delay
         self.calls = []
 
-    async def stream(self, question, history, answer: Answer):
+    async def stream(self, question, history, sources, answer: Answer):
         self.calls.append((question, history))
+        self.sources = sources
         answer.usage.input_tokens = 100
         for piece in self.pieces:
             await asyncio.sleep(self.delay)
@@ -54,8 +56,24 @@ class FakeModel:
         answer.usage.stop_reason = self.stop_reason
 
 
-def client(store=None, model=None, limits=LIMITS):
-    app = create_app(limits, store or FakeStore(), model or FakeModel(), b"secret")
+CHUNKS = [Chunk("a", "Icon of the Seas deck plan, Deck 10", "Deck 10 has ...", "https://example.com/icon", 0.75),
+          Chunk("b", "Royal Caribbean FAQ: Wifi", "Wifi is ...", None, 0.6)]
+
+
+class FakeSearch:
+    def __init__(self, chunks=(), error=None):
+        self.chunks, self.error = list(chunks), error
+        self.texts = []
+
+    async def find(self, text):
+        self.texts.append(text)
+        if self.error:
+            raise self.error
+        return Found(self.chunks, best_similarity=0.75 if self.chunks else 0.12, embed_tokens=10)
+
+
+def client(store=None, model=None, limits=LIMITS, search=None):
+    app = create_app(limits, store or FakeStore(), model or FakeModel(), search or FakeSearch(), b"secret")
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
@@ -78,9 +96,10 @@ async def test_streams_the_answer_then_done_and_records_the_real_cost():
         r = await c.post("/api/chat", json={"question": "Hi?"}, headers={"x-forwarded-for": "1.2.3.4"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     assert parse(r.text) == [("message", {"text": "Hello "}), ("message", {"text": "sailor"}),
-                             ("done", {"answer_id": str(uuid.UUID(int=1))})]
+                             ("done", {"answer_id": str(uuid.UUID(int=1)), "sources": []})]
     assert store.reserved[0][0] == hash_ip("1.2.3.4", b"secret")
-    assert store.finished == [(uuid.UUID(int=1), "done", 100, 20, LIMITS.cost(100, 20))]
+    embed_cost = Found(embed_tokens=10).embed_cost
+    assert store.finished == [(uuid.UUID(int=1), "done", 100, 20, LIMITS.cost(100, 20) + embed_cost)]
 
 
 async def test_reserves_the_most_the_answer_can_cost():
@@ -88,7 +107,7 @@ async def test_reserves_the_most_the_answer_can_cost():
     async with client(store) as c:
         await c.post("/api/chat", json={"question": "Hi?"})
     reserved = store.reserved[0][1]
-    assert reserved >= LIMITS.cost(0, LIMITS.answer_max_tokens)
+    assert reserved >= LIMITS.cost(LIMITS.search_top_k * 500, LIMITS.answer_max_tokens)  # room for 5 full sources
     assert reserved > LIMITS.cost(100, 20)  # more than the answer really cost
 
 
@@ -192,12 +211,62 @@ def test_ip_hash_is_keyed_and_stable():
 
 
 def test_history_becomes_alternating_messages():
-    assert messages("q3", [Turn("q1", "a1")]) == [
-        {"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}, {"role": "user", "content": "q3"}]
+    sent = messages("q3", [Turn("q1", "a1")], [])
+    assert sent[:2] == [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}]
+    assert sent[2] == {"role": "user", "content": "<sources>none found</sources>\n\n<question>q3</question>"}
+
+
+def test_sources_are_numbered_and_escaped():
+    text = with_sources("Is <b> ok?", [Chunk("a", 'Deck "10"', "Pool & spa", None, 0.8), CHUNKS[1]])
+    assert '<source number="1" title="Deck &quot;10&quot;">\nPool &amp; spa\n</source>' in text
+    assert '<source number="2" title="Royal Caribbean FAQ: Wifi">' in text
+    assert text.endswith("<question>Is &lt;b&gt; ok?</question>")
+
+
+@pytest.mark.parametrize("answer, count, expected", [
+    ("Deck 10 has a pool [2]. Wifi too [1][2].", 2, [2, 1]),
+    ("Both [1, 2] say so, and [3] does not exist.", 2, [1, 2]),
+    ("No sources here.", 2, []),
+    ("A list [1]\n- item [a]", 1, [1]),
+])
+def test_cited_numbers(answer, count, expected):
+    assert cited(answer, count) == expected
+
+
+def test_follow_ups_search_with_the_previous_question():
+    assert search_text("How many decks does it have?", "Tell me about Wonder of the Seas") == \
+        "Tell me about Wonder of the Seas\nHow many decks does it have?"
+    assert search_text("Hi", None) == "Hi"
+
+
+async def test_sends_the_found_passages_and_returns_only_the_cited_sources():
+    model = FakeModel(pieces=("Deck 10 has a pool ", "[2]."))
+    search = FakeSearch(CHUNKS)
+    history = [{"question": "Tell me about Icon of the Seas", "answer": "It is big."}]
+    async with client(model=model, search=search) as c:
+        r = await c.post("/api/chat", json={"question": "And deck 10?", "history": history})
+    assert search.texts == ["Tell me about Icon of the Seas\nAnd deck 10?"]
+    assert model.sources == CHUNKS
+    assert parse(r.text)[-1] == ("done", {"answer_id": str(uuid.UUID(int=1)), "sources": [
+        {"n": 2, "title": "Royal Caribbean FAQ: Wifi", "url": None}]})
+
+
+async def test_a_failed_search_ends_with_an_error_and_never_asks_claude():
+    store, model = FakeStore(), FakeModel()
+    async with client(store, model, search=FakeSearch(error=RuntimeError("titan down"))) as c:
+        r = await c.post("/api/chat", json={"question": "Hi?"})
+    assert parse(r.text)[-1] == ("error", {"message": "Sorry, something went wrong. Please try again."})
+    assert model.calls == []
+    assert store.finished[0][1] == "failed" and store.finished[0][4] == 0  # nothing was spent
 
 
 def test_token_estimate_is_generous():
     assert estimate_tokens("word " * 100) >= 250  # real count is about 100
+
+
+def test_search_settings_load():
+    assert (LIMITS.search_mode, LIMITS.search_top_k, LIMITS.search_candidates) == ("hybrid", 5, 20)
+    assert 0 < LIMITS.search_min_similarity < 1
 
 
 def test_limits_file_loads_and_costs_add_up():

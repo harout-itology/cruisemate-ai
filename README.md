@@ -1,6 +1,6 @@
 # CruiseMate AI
 
-A chat site that answers cruise questions. Claude (on Amazon Bedrock) writes the answers through the chat API in `api/`. It answers from general knowledge for now: searching the cruise data in the database comes next.
+A chat site that answers cruise questions. The chat API in `api/` searches the cruise guides in the database (hybrid search: meaning and keywords) and Claude (on Amazon Bedrock) writes the answer from what it found, citing its sources.
 
 ## Run it
 
@@ -57,15 +57,29 @@ On your own machine keep the defaults from `.env.example` (`SITE_ADDRESS=http://
 
 ## Chat API
 
-The browser never talks to the model: it sends the question to the API, which checks the limits, asks Claude on Amazon Bedrock, and streams the answer back word by word.
+The browser never talks to the model: it sends the question to the API, which checks the limits, searches CruiseMate's guides, asks Claude on Amazon Bedrock to answer from what it found, and streams the answer back word by word with its sources.
 
 ```
 Browser ──POST /api/chat──► Caddy ──► API ──► checks: question length, per-IP limits,
                                                day / week / month budget (Postgres)
-                                          ──► Claude on Bedrock (question + last 4 exchanges)
-Browser ◄── answer, word by word (Server-Sent Events) ──┘
+                                          ──► Titan on Bedrock: the question as a vector
+                                          ──► hybrid search of the chunks (Postgres)
+                                          ──► Claude on Bedrock (question + last 4 exchanges
+                                              + up to 5 passages that match)
+Browser ◄── answer, word by word, then its sources (Server-Sent Events) ──┘
                                           ──► saves the answer's cost (Postgres)
 ```
+
+### How answers use the guides
+
+- **Search:** the question is turned into a vector by Titan Text Embeddings V2 (the model the ingestion used). One SQL query takes the 20 closest chunks by meaning (pgvector, HNSW index) and the 20 best by keywords (Postgres full text, GIN index), and merges them with Reciprocal Rank Fusion: each chunk scores the sum of 1 / (60 + its rank). A follow-up ("how many decks does it have?") is searched together with the previous question, so "it" finds the right ship.
+- **Only close matches are sent:** a chunk reaches Claude only if its meaning is close enough to the question (`min_similarity`, 0.40). Measured on the guides, greetings and off-topic questions score about 0.12 to 0.16, questions the guides answer 0.7 to 0.95. So "hi" or "write me a poem" reach Claude with no passages, and it answers from its instructions.
+- **Claude answers from the passages:** facts about a line, ship, cabin, deck or policy come only from them, each cited as [1], [2]... If nothing found answers the question, Emma says "I don't have that information yet. The cruise line can confirm it." and invents nothing. General ideas (what a muster drill is) and greetings need no passages. The prompt is `SYSTEM_PROMPT` in `api/cruisemate_api/llm.py`.
+- **Sources under the answer:** the `done` event lists the passages the answer cites, with their numbers, titles and links; the page shows them and keeps them across a reload.
+- **Settings** in `api/limits.yaml`, under `search`: `mode` (`hybrid`, `vector` or `keyword`, to compare them), `candidates` (20), `top_k` (5) and `min_similarity` (0.40).
+- **Logs:** each answer's log line has the best match score (`best_similarity`, of all candidates), how many passages were sent and cited, and the time taken by Titan and the search, but not the question. Low scores show what the guides are missing.
+- **Speed:** the search runs in about 15 ms in the database. Postgres would pick a full scan over the HNSW index on a table this small, so the search turns that off for its own query (`SET LOCAL enable_seqscan = off`); the index is about 30x faster with the same results. On the laptop each search takes about 0.6 seconds more, the time to send the vector through the SSH tunnel.
+- **Cost:** answers that use passages cost more, since Claude reads them: about $0.002 to $0.004 each on Haiku 4.5, against about $0.0006 for a greeting. Titan's cost (about $0.000002 a question) is counted in the budget too, and the budget reserves room for 5 full passages.
 
 - **Routes:** `POST /api/chat`, `POST /api/feedback` (thumbs up or down) and `GET /api/health`. Caddy sends `/api/*` to the API and everything else to nginx. The request and reply formats are described at the top of `web/app.js` and `api/cruisemate_api/app.py`; `/api/docs` shows them too.
 - **Limits:** all the numbers are in `api/limits.yaml`: per IP 10 questions a minute and 50 a day; questions up to 500 characters and answers up to 400 tokens; 4 answers at a time with up to 10 waiting; a budget of $1 a day, $5 a week (from Monday) and $15 a month, in UTC. Change a number, then `make restart`.
@@ -86,9 +100,9 @@ Browser ◄── answer, word by word (Server-Sent Events) ──┘
 | `CHAT_EFFORT` | Effort level, only for models that take it (`low` for Haiku 5.5); empty for Haiku 4.5 |
 | `CHAT_PRICE_INPUT`, `CHAT_PRICE_OUTPUT` | The model's price in US dollars per million input and output tokens; the budget uses them |
 
-The `chat_answers` table comes from migration `0005`: run `make migrate` once. On the server the API container needs an IAM role allowed to call `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`, with the instance metadata hop limit set to 2 so a container can reach it.
+The `chat_answers` table comes from migration `0005`: run `make migrate` once. On the server the API container needs an IAM role allowed to call `bedrock:InvokeModel` (Claude and Titan Text Embeddings V2) and `bedrock:InvokeModelWithResponseStream`, with the instance metadata hop limit set to 2 so a container can reach it.
 
-`make test-api` runs the API's tests. Those that need Postgres run only with `TEST_DATABASE_URL` set, as described under [Loading the data](#loading-the-data).
+`make test-api` runs the API's tests, including the hybrid search SQL. Those that need Postgres (with pgvector) run only with `TEST_DATABASE_URL` set, as described under [Loading the data](#loading-the-data).
 
 ## Data pipeline: the order to run the commands
 

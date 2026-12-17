@@ -1,8 +1,10 @@
 """The chat API. The browser's side of the contract is described at the top of web/app.js.
 
 POST /api/chat      {"question": "...", "history": [{"question": "...", "answer": "..."}]}
-                    -> text/event-stream: data {"text"} pieces, then event done {"answer_id"}
+                    -> text/event-stream: data {"text"} pieces, then
+                       event done {"answer_id", "sources": [{"n", "title", "url"}]}
                        or event error {"message"}. Refusals are JSON {"message"} with 422/429/503.
+                       sources: the passages the answer cites as [n], in order of first use.
 POST /api/feedback  {"answer_id": "...", "rating": "up" | "down"} -> 204
 GET  /api/health    -> {"ok": true}
 """
@@ -22,13 +24,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .llm import SYSTEM_PROMPT, Answer, Model, Turn
+from .llm import SYSTEM_PROMPT, Answer, Model, Turn, cited
+from .search import Found, Search, search_text
 from .settings import Limits
 from .store import Refused, Store
 
 log = logging.getLogger("cruisemate.api")
 
 HISTORY_ANSWER_MAX_CHARS = 4000  # an answer is at most a few hundred tokens
+CHUNK_MAX_TOKENS = 500  # the ingestion's largest chunk; used to reserve budget for the sources
 
 
 class TurnIn(BaseModel):
@@ -72,7 +76,8 @@ def refuse(status: int, message: str) -> JSONResponse:
     return JSONResponse({"message": message}, status_code=status)
 
 
-def create_app(limits: Limits, store: Store, model: Model, ip_secret: bytes, lifespan=None) -> FastAPI:
+def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_secret: bytes,
+               lifespan=None) -> FastAPI:
     app = FastAPI(title="CruiseMate AI chat", docs_url="/api/docs", openapi_url="/api/openapi.json",
                   redoc_url=None, lifespan=lifespan)
     slots = asyncio.Semaphore(limits.concurrent_answers)
@@ -100,7 +105,8 @@ def create_app(limits: Limits, store: Store, model: Model, ip_secret: bytes, lif
             return refuse(503, "Busy right now. Try again shortly.")
 
         texts = [SYSTEM_PROMPT, question, *(t.question + t.answer for t in history)]
-        reserve_usd = limits.cost(estimate_tokens(*texts), limits.answer_max_tokens)
+        sources_tokens = limits.search_top_k * CHUNK_MAX_TOKENS
+        reserve_usd = limits.cost(estimate_tokens(*texts) + sources_tokens, limits.answer_max_tokens)
         try:
             outcome = await store.reserve(hash_ip(client_ip(request), ip_secret), reserve_usd)
         except Exception:
@@ -115,18 +121,23 @@ def create_app(limits: Limits, store: Store, model: Model, ip_secret: bytes, lif
 
         async def events():
             nonlocal in_flight
-            answer = Answer()
-            status, started = "failed", time.monotonic()
+            answer, found, text = Answer(), Found(), []
+            status, started, asked = "failed", time.monotonic(), False
             try:
                 async with slots:
                     async with asyncio.timeout(limits.answer_timeout_seconds):
-                        async for piece in model.stream(question, history, answer):
+                        found = await search.find(search_text(question, history[-1].question if history else None))
+                        asked = True
+                        async for piece in model.stream(question, history, found.chunks, answer):
+                            text.append(piece)
                             yield sse({"text": piece})
                 if answer.usage.stop_reason == "refusal":
                     yield sse({"message": "Sorry, I can't help with that one. Try asking about ships, cabins or decks."}, "error")
                 else:
                     status = "done"
-                    yield sse({"answer_id": str(answer_id)}, "done")
+                    sources = [{"n": n, "title": found.chunks[n - 1].title, "url": found.chunks[n - 1].url}
+                               for n in cited("".join(text), len(found.chunks))]
+                    yield sse({"answer_id": str(answer_id), "sources": sources}, "done")
             except TimeoutError:
                 yield sse({"message": "That took too long. Please try again."}, "error")
             except (asyncio.CancelledError, GeneratorExit):
@@ -139,11 +150,19 @@ def create_app(limits: Limits, store: Store, model: Model, ip_secret: bytes, lif
                 in_flight -= 1
                 u = answer.usage
                 known = u.input_tokens is not None and u.output_tokens is not None
-                cost = limits.cost(u.input_tokens, u.output_tokens) if known else None
+                # Unknown Claude tokens after Claude was asked: keep the reserved maximum (cost None).
+                if known:
+                    cost = limits.cost(u.input_tokens, u.output_tokens) + found.embed_cost
+                else:
+                    cost = None if asked else found.embed_cost
                 log.info(json.dumps({
                     "event": "answer", "id": str(answer_id), "status": status,
                     "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
-                    "stop_reason": u.stop_reason, "cost_usd": str(cost) if known else None,
+                    "stop_reason": u.stop_reason, "cost_usd": str(cost) if cost is not None else None,
+                    "search_mode": limits.search_mode, "best_similarity": found.best_similarity,
+                    "sources_sent": len(found.chunks),
+                    "sources_cited": len(cited("".join(text), len(found.chunks))),
+                    "embed_ms": found.embed_ms, "search_ms": found.search_ms,
                     "seconds": round(time.monotonic() - started, 2),
                 }))
                 # Shielded: a stopped answer still records its cost (or keeps its reserved maximum).
