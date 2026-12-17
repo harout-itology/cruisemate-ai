@@ -102,7 +102,7 @@ Browser ◄── answer, word by word, then its sources (Server-Sent Events) �
 
 The `chat_answers` table comes from migration `0005`: run `make migrate` once. On the server the API container needs an IAM role allowed to call `bedrock:InvokeModel` (Claude and Titan Text Embeddings V2) and `bedrock:InvokeModelWithResponseStream`, with the instance metadata hop limit set to 2 so a container can reach it.
 
-`make test-api` runs the API's tests, including the hybrid search SQL. Those that need Postgres (with pgvector) run only with `TEST_DATABASE_URL` set, as described under [Loading the data](#loading-the-data).
+`make test` runs all the tests, the ingest's and the API's, including the hybrid search SQL. Those that need Postgres (with pgvector) run only with `TEST_DATABASE_URL` set, as described under [Loading the data](#loading-the-data).
 
 ## Data pipeline: the order to run the commands
 
