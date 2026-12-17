@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 import uuid
 from typing import Literal
@@ -26,7 +27,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .llm import (SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
+from .llm import (CYRILLIC, SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
                   language_ok, links, needs_english)
 from .search import Found, Search, search_text
 from .settings import Limits
@@ -79,6 +80,23 @@ def sse(data: dict, event: str | None = None) -> str:
 
 def refuse(status: int, message: str) -> JSONResponse:
     return JSONResponse({"message": message}, status_code=status)
+
+
+CHOOSE = {
+    ("line", False): "Choose a cruise line for a more accurate answer:",
+    ("ship", False): "Choose a ship for a more accurate answer:",
+    ("line", True): "Выберите круизную компанию для более точного ответа:",
+    ("ship", True): "Выберите лайнер для более точного ответа:",
+}
+CHOSEN = re.compile(r"\s*\([^()]*\)\s*$")  # the " (Carnival Cruise Line)" a choice added
+
+
+def choices(question: str, offered: dict) -> dict:
+    """The lines or ships to choose from, each with the question it asks: the
+    visitor's question again, naming the choice, so search and Claude see both."""
+    base = CHOSEN.sub("", question) or question
+    return {"prompt": CHOOSE[offered["kind"], bool(CYRILLIC.search(question))],
+            "options": [{"name": name, "question": f"{base} ({name})"} for name in offered["names"]]}
 
 
 def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_secret: bytes,
@@ -148,9 +166,10 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                     yield sse({"message": "Sorry, I can't help with that one. Try asking about ships, cabins or decks."}, "error")
                 else:
                     status = "done"
-                    whole = "".join(text)
-                    shown = links(found.chunks, cited(whole, len(found.chunks)), found.named, whole)
-                    yield sse({"answer_id": str(answer_id), "links": shown}, "done")
+                    done = {"answer_id": str(answer_id), "links": links(found.named)}
+                    if found.choices:
+                        done["choices"] = choices(question, found.choices)
+                    yield sse(done, "done")
             except TimeoutError:
                 yield sse({"message": "That took too long. Please try again."}, "error")
             except (asyncio.CancelledError, GeneratorExit):

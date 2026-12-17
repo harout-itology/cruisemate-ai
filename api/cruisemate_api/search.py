@@ -46,6 +46,8 @@ class Found:
     chunks: list[Chunk] = field(default_factory=list)
     best_similarity: float | None = None  # of all candidates, kept or not: shows how close the data came
     named: list[dict] = field(default_factory=list)  # links to the ships and lines the text names
+    # Lines or ships to offer the visitor for a more accurate answer: {"kind", "names"}
+    choices: dict | None = None
     embed_tokens: int = 0
     embed_ms: int = 0
     search_ms: int = 0
@@ -103,13 +105,22 @@ ORDER BY f.score DESC, similarity DESC
 """
 
 
+# A ship's passages count says how much the guides know about it: the ships
+# offered as choices are the best covered.
 NAMES_SQL = """
-SELECT 'ship' AS kind, s.name, s.website AS url, l.name AS line_name, l.website AS line_url
+SELECT 'ship' AS kind, s.name, s.website AS url, l.name AS line_name, l.website AS line_url,
+       (SELECT count(*) FROM chunks c WHERE c.metadata ->> 'ship_name' = s.name) AS passages
 FROM ships s LEFT JOIN cruise_lines l ON l.line_id = s.line_id
 WHERE s.website IS NOT NULL
 UNION ALL
-SELECT 'line', name, website, NULL, NULL FROM cruise_lines WHERE website IS NOT NULL
+SELECT 'line', name, website, NULL, NULL, 0 FROM cruise_lines WHERE website IS NOT NULL
+ORDER BY kind, passages DESC, name
 """
+MAX_CHOICES = 6
+# Words that ask about a line without saying what about: "tell me about", "what is".
+JUST_ASKING = set("""tell me us about what what's whats who is are was the a an info information on
+of do does you know describe give overview more explain please can could i want to like hear
+learn cruise cruises line lines company""".split())
 # What visitors call a line besides its full name: "Carnival", "Norwegian", "NCL".
 LINE_SUFFIX = re.compile(r"\s+(Cruise Line|Cruises|Line)$", re.IGNORECASE)
 LINE_NICKNAMES = {"Norwegian Cruise Line": ["NCL"]}
@@ -124,6 +135,11 @@ class Names:
 
     def __init__(self, rows: list[dict]):
         self.patterns = []
+        self.lines = [r["name"] for r in rows if r["kind"] == "line"]
+        self.ships: dict[str, list[str]] = {}  # line name -> its ships, best covered first
+        for r in rows:
+            if r["kind"] == "ship" and r.get("line_name"):
+                self.ships.setdefault(r["line_name"], []).append(r["name"])
         for row in sorted(rows, key=lambda r: r["kind"] != "ship"):  # ships first
             names = [row["name"]]
             if row["kind"] == "line":
@@ -142,6 +158,27 @@ class Names:
             if pattern.search(text) and (also is None or also.search(text)):
                 out += [link, line] if line else [link]
         return out
+
+
+    def choices(self, text: str, named: list[dict]) -> dict | None:
+        """What to offer for a more accurate answer: a question that names no line
+        gets the cruise lines, one about nothing but a line ("Tell me about
+        Carnival") gets that line's ships, and any other gets nothing: "Does
+        Carnival allow alcohol?" is answered for the whole line."""
+        if any(n["kind"] == "ship" for n in named):
+            return None
+        line = next((n["name"] for n in named if n["kind"] == "line"), None)
+        if line and not self.only_a_name(text.splitlines()[-1] if text.strip() else text):
+            return None
+        names = self.ships.get(line, []) if line else self.lines
+        return {"kind": "ship" if line else "line", "names": names[:MAX_CHOICES]} if names else None
+
+
+    def only_a_name(self, question: str) -> bool:
+        """Whether the question asks about nothing but the lines or ships it names."""
+        for pattern, _, _, _ in self.patterns:
+            question = pattern.sub(" ", question)
+        return all(w in JUST_ASKING for w in re.findall(r"[a-z']+", question.lower()))
 
 
 def line_link(name: str | None, url: str | None) -> dict | None:
@@ -187,6 +224,9 @@ class PostgresSearch:
         found.chunks = [Chunk(r["id"], r["title"], r["text"], r["url"], round(r["similarity"], 3),
                               r["kind"], r["ship_name"], r["line_name"], r["line_url"]) for r in kept]
         found.named = self.names.find(text)
+        # Only a cruising question that found passages: not "hi" or an off-topic one.
+        if found.chunks:
+            found.choices = self.names.choices(text, found.named)
         return found
 
 

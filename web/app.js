@@ -35,10 +35,13 @@ systemDark.addEventListener("change", applyTheme);
      data: {"text": "Hello "}                     one per chunk
      event: done   data: {"answer_id": "...",     end of answer, all fields optional
                           "links": [{"kind": "line" | "ship", "name": "...", "url": "..."}],
-                          "images":  [{"url": "...", "caption": "..."}]}
+                          "images":  [{"url": "...", "caption": "..."}],
+                          "choices": {"prompt": "Choose a cruise line for a more accurate answer:",
+                                      "options": [{"name": "...", "question": "..."}]}}
      event: error  data: {"message": "..."}
    The answer cites its passages as [2]; the page hides those numbers and shows
-   the links (a cruise line's website or a ship's page) under the answer.
+   the links (a cruise line's website or a ship's page) under the answer, then the
+   choices as buttons: pressing one asks its question.
    A refusal (429, 422, 503...) may carry {"message": "..."}, which is shown as is.
    Thumbs go to POST /api/feedback  { "answer_id": "...", "rating": "up" | "down" }
    ========================================================================== */
@@ -244,7 +247,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const emma = makeEmma();
   let request = null; // AbortController while an answer is in progress
-  let turns = conversation.load(); // [{ question, answer, answer_id, links?, rating? }] of this chat, oldest first
+  let turns = conversation.load(); // [{ question, answer, answer_id, links?, choices?, rating? }] of this chat, oldest first
 
   /* Asking */
   async function ask(question) {
@@ -286,7 +289,7 @@ document.addEventListener("DOMContentLoaded", () => {
     status.textContent = problem ? problem : stopped ? "Stopped." : `Emma says: ${entry.text()}`;
 
     if (!failure && !stopped) {
-      turns.push({ question, answer, answer_id: final.answer_id, links: final.links });
+      turns.push({ question, answer, answer_id: final.answer_id, links: final.links, choices: final.choices });
       conversation.save(turns);
     }
     request = null;
@@ -312,9 +315,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!turns.length) return;
     $("answers").hidden = false;
     document.body.classList.add("has-chat");
-    for (const { question, answer, answer_id, links, rating } of turns) {
+    for (const { question, answer, answer_id, links, choices, rating } of turns) {
       const entry = makeEntry(question);
-      entry.finish(answer, { stopped: false, final: { answer_id, links, rating }, problem: null });
+      entry.finish(answer, { stopped: false, final: { answer_id, links, choices, rating }, problem: null });
       log.prepend(entry.node);
     }
   }
@@ -350,6 +353,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (src) body.append(el("figure", {}, el("img", { src: src.href, alt: caption }), el("figcaption", { className: "note" }, caption)));
         }
         if (final.links?.length) body.append(linkList(final.links));
+        if (final.choices?.options?.length) body.append(choiceList(final.choices));
         if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating));
         if (problem) {
           const again = el("button", { type: "button", className: "retry" }, "Try again");
@@ -370,6 +374,18 @@ document.addEventListener("DOMContentLoaded", () => {
       list.append(el("li", {}, el("a", { href: href.href, target: "_blank", rel: "noopener noreferrer" }, label, " ↗")));
     }
     return el("div", { className: "sources" }, "More: ", list);
+  }
+
+  /** "Choose a cruise line for a more accurate answer:" and a button for each. */
+  function choiceList({ prompt, options }) {
+    const list = el("ul");
+    for (const { name, question } of options) {
+      if (!name || !question) continue;
+      const button = el("button", { type: "button" }, name);
+      button.addEventListener("click", () => { if (!request) { sound.fx("tap"); ask(question); } });
+      list.append(el("li", {}, button));
+    }
+    return el("div", { className: "choices" }, el("p", {}, prompt), list);
   }
 
   const thanks = (rating) => (rating === "up" ? "Thanks, glad it helped." : "Thanks, I'll use that to improve.");
