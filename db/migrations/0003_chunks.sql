@@ -11,6 +11,9 @@ CREATE TABLE chunks (
     line_code   text,
     metadata    jsonb NOT NULL DEFAULT '{}',
     tokens      int NOT NULL,
+    -- A short hash of everything stored for the chunk (text, details, which
+    -- embedding), so `make load` sends only the chunks that changed.
+    fingerprint text NOT NULL DEFAULT '',
     embedding   vector(1024),
     text_search tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED,
     updated_at  timestamptz NOT NULL DEFAULT now()

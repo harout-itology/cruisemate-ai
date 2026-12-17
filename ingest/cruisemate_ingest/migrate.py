@@ -26,7 +26,6 @@ from dotenv import find_dotenv, load_dotenv
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from .tunnel import tunnel
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS_DIR = REPO / "db" / "migrations"
@@ -152,8 +151,7 @@ def main() -> None:
         parser.error("set DATABASE_URL in .env or pass --url")
 
     migrations = load()
-    with tunnel(args.url):
-        _run(args.command, args.url, migrations)
+    _run(args.command, args.url, migrations)
 
 
 def _run(command: str, url: str, migrations: list[Migration]) -> None:
@@ -174,7 +172,7 @@ def _run(command: str, url: str, migrations: list[Migration]) -> None:
     except psycopg.OperationalError as e:
         if "does not exist" in str(e):
             sys.exit("the database does not exist yet: run `make migrate` to create it")
-        sys.exit(f"cannot connect to the database: {e}")
+        sys.exit(f"cannot connect to the database (on a laptop, is `make tunnel` running?): {e}")
 
 
 if __name__ == "__main__":

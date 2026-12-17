@@ -25,7 +25,7 @@ systemDark.addEventListener("change", applyTheme);
 
 /* ==========================================================================
    CHAT TRANSPORT
-   The page only knows: `for await (const event of chat(request, signal))`, where
+   The page only knows: `for await (const event of chatSSE(request, signal))`, where
    event is { text } for each piece of the answer, then one { final } at the end.
 
    chatSSE sends the question with the last few exchanges of this chat, so
@@ -40,14 +40,11 @@ systemDark.addEventListener("change", applyTheme);
    A source's n is the number the answer cites it by, as [2].
    A refusal (429, 422, 503...) may carry {"message": "..."}, which is shown as is.
    Thumbs go to POST /api/feedback  { "answer_id": "...", "rating": "up" | "down" }
-   Set USE_MOCK to true to try the page without the API (sample answers).
    ========================================================================== */
-const USE_MOCK = false;
 const CHAT_URL = "/api/chat";
 const FEEDBACK_URL = "/api/feedback";
 const HISTORY_SENT = 5;     // earlier exchanges sent along with a question
 const CHAT_MAX_TURNS = 10;  // after this many questions, the next one starts a new chat
-const chat = USE_MOCK ? chatMock : chatSSE;
 
 /** An error whose message is written for visitors and safe to show. */
 class VisibleError extends Error {}
@@ -58,7 +55,6 @@ const REFUSALS = {
 };
 
 async function sendFeedback(answerId, rating) {
-  if (USE_MOCK) return;
   const response = await fetch(FEEDBACK_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -109,99 +105,6 @@ async function* chatSSE({ question, history }, signal) {
     reader.cancel().catch(() => {});
   }
   throw new Error("The connection closed before the answer finished");
-}
-
-/* ---------- Mock answers ---------- */
-const MOCK_ANSWERS = [
-  {
-    match: /\bprices?\b|\bcosts?\b|how much|\bfares?\b|availab|sailings?\b|\bbook(ing)?\b|\bdeals?\b/i,
-    text: "I can't check sailings or prices yet. I can tell you about ships, cabins and decks.",
-  },
-  {
-    match: /\bdecks?\b|midship|seasick|motion|quiet|location/i,
-    text: `For the smoothest ride, choose a cabin **low and in the middle of the ship**. A ship pivots around its centre, so that spot moves least.
-
-A few things to check on the deck plan:
-
-- **Above you:** avoid cabins under the pool deck, buffet or gym. Chairs scrape early in the morning.
-- **Below you:** theatres and nightclubs can be heard through the floor until late.
-- **Aft cabins** often have great wake views, but you may feel engine vibration.
-- **Forward cabins** feel the most up-and-down movement.
-
-The quietest choice is a deck with **cabins above and cabins below**.`,
-    images: [{ url: "assets/cabin-location.svg", caption: "Side view of a ship. The lower, central cabins move least." }],
-    sources: [{ title: "deck-guide.pdf", detail: "page 3" }],
-  },
-  {
-    match: /categor|inside|interior|ocean ?view|balcony|suite|cabins?\b|stateroom/i,
-    text: `Most cruise lines sell four main cabin categories, from lowest to highest price:
-
-1. **Inside:** no window. The best value, and very dark for sleeping.
-2. **Oceanview:** a window or porthole that usually does not open.
-3. **Balcony:** a private outdoor space with a door. Popular for scenic routes such as Alaska and Norway.
-4. **Suite:** more room, plus extras such as priority boarding or a private lounge.
-
-Within each category, the price also changes with **deck and position**. A *guarantee* fare costs less, but the cruise line picks your exact cabin.
-
-**My tip:** on a port-heavy trip you will be out all day, so an inside cabin can be a smart saving.`,
-    sources: [{ title: "cabin-categories.html", detail: "Overview" }],
-  },
-  {
-    match: /\blines?\b|famil|kids|children|first.?time|carnival|norwegian|disney|\bmsc\b|celebrity|princess|viking/i,
-    text: `It depends on who is travelling. Here is a quick way to narrow it down:
-
-- **Families:** [Royal Caribbean](https://www.royalcaribbean.com) for water slides and big shows, or [Disney Cruise Line](https://disneycruise.disney.go.com) for younger children.
-- **Relaxed and good value:** [Carnival](https://www.carnival.com) and [MSC Cruises](https://www.msccruises.com).
-- **Flexible dining:** [Norwegian](https://www.ncl.com), which has no fixed dinner times.
-- **Calmer and more polished:** Celebrity, Princess and Holland America.
-- **Adults only:** Viking and Virgin Voyages, both 18 and over.
-
-For a first cruise with kids, I would start with **Royal Caribbean or Disney** and compare the kids' club ages and hours.
-
-How old are the youngest travellers in your group?`,
-    sources: [{ title: "cruise-lines.xlsx", detail: "Lines" }, { title: "first-cruise-faq.pdf", detail: "page 2" }],
-  },
-  {
-    match: /\bships?\b|icon|biggest|largest|oasis|utopia/i,
-    text: `**Icon of the Seas** is one of the largest cruise ships in the world. It joined Royal Caribbean in January 2024.
-
-- **Size:** about 248,663 gross tons
-- **Length:** about 1,196 feet (365 metres)
-- **Guests:** 5,610 with two people per cabin, and more when full
-- **Decks:** 20
-
-The ship is split into eight "neighborhoods", so it feels less crowded than the numbers suggest. *Surfside* is built for young families, and *The Hideaway* is an adults-only pool area.
-
-A ship this size can only visit ports with large piers. If you want small harbours, look for a ship with **under 1,000 guests**.
-
-See the fleet on the [Royal Caribbean website](https://www.royalcaribbean.com/cruise-ships).`,
-    sources: [{ title: "ship-facts.xlsx", detail: "Ships" }],
-  },
-];
-const MOCK_FALLBACK = `I don't have a sample answer for that one yet. This preview knows a few topics:
-
-- **Cruise lines**, such as "Which line is best for families?"
-- **Ships**, such as "How big is Icon of the Seas?"
-- **Cabin categories**, such as "Is a balcony worth it?"
-- **Decks and cabin location**, such as "Which deck is best if I get seasick?"`;
-
-async function* chatMock({ question }, signal) {
-  const { text, sources, images } = MOCK_ANSWERS.find((a) => a.match.test(question)) ?? { text: MOCK_FALLBACK };
-  await sleep(2200, signal);
-  for (const word of text.match(/\S+\s*/g)) {
-    yield { text: word };
-    await sleep(28 + Math.random() * 45, signal);
-  }
-  yield { final: { answer_id: `sample-${Date.now()}`, sources, images } };
-}
-
-function sleep(ms, signal) {
-  return new Promise((resolve, reject) => {
-    const stop = () => { clearTimeout(timer); reject(signal.reason); };
-    const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
-    if (signal?.aborted) stop();
-    else signal?.addEventListener("abort", stop, { once: true });
-  });
 }
 
 /* ==========================================================================
@@ -344,7 +247,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const controller = request = new AbortController();
     setBusy(true);
     $("answers").hidden = false;
-    $("preview-note").hidden = !USE_MOCK;
     document.body.classList.add("has-chat");
     window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
 
@@ -360,7 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let failure = null;
     try {
       const history = turns.map(({ question, answer }) => ({ question, answer }));
-      for await (const event of chat({ question, history }, controller.signal)) {
+      for await (const event of chatSSE({ question, history }, controller.signal)) {
         if (event.final) { final = event.final; break; }
         if (!answer) { emma.set("talking"); emma.say(""); entry.start(); }
         answer += event.text;

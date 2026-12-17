@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 # Run one target at a time, in the order given: `make chunk embed load` relies on it.
 .NOTPARALLEL:
-.PHONY: help install restart stop logs tunnel chunk embed load test test-api migrate migrate-status migrate-rollback
+.PHONY: help install restart stop logs tunnel chunk embed load test migrate
 
 help: ## Show the available commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -24,8 +24,9 @@ stop: ## Stop the site
 logs: ## Follow the chat API's logs
 	docker compose logs -f api
 
-# Laptop only: the API container reaches the private database through this.
-tunnel: ## Keep the SSH tunnel to the database open (Ctrl+C to close)
+# Laptop only: the API, `make migrate` and `make load` reach the private
+# database through this, so keep it running while you use the project.
+tunnel: ## Laptop only: keep the SSH tunnel to the database open (Ctrl+C to close)
 	cd ingest && uv run cruisemate-tunnel
 
 chunk: ## Download the sources from S3 and split them into chunks
@@ -35,22 +36,12 @@ chunk: ## Download the sources from S3 and split them into chunks
 embed: ## Turn new or changed chunks into vectors with Titan (Bedrock)
 	cd ingest && uv run cruisemate-embed $(ARGS)
 
-# The database is private: these open the SSH tunnel themselves (see README).
 load: ## Put the tables, chunks and vectors in the database (only what changed)
 	cd ingest && uv run cruisemate-load $(ARGS)
 
 migrate: ## Create the database and any missing tables
 	cd ingest && uv run cruisemate-migrate up
 
-migrate-status: ## Show which migrations ran and which are pending
-	cd ingest && uv run cruisemate-migrate status
-
-migrate-rollback: ## Undo the last batch of migrations
-	cd ingest && uv run cruisemate-migrate rollback
-
 test: ## Run the ingest and API tests
 	cd ingest && uv run pytest -q
-	cd api && uv run pytest -q
-
-test-api: ## Run only the API tests
 	cd api && uv run pytest -q

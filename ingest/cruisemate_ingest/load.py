@@ -26,7 +26,6 @@ from dotenv import find_dotenv, load_dotenv
 from psycopg import sql
 
 from . import embed
-from .tunnel import tunnel
 
 REPO = Path(__file__).resolve().parents[2]
 LOCK_ID = 7_310_525  # stops two loads from running at once
@@ -230,14 +229,13 @@ def main() -> None:
     if missing and not args.allow_missing:
         sys.exit(f"{missing} of {len(chunks)} chunks have no embedding for their current text: run `make embed` first")
 
-    with tunnel(args.url):
-        try:
-            with psycopg.connect(args.url, autocommit=True) as conn:
-                report = sync(conn, data, chunks, vectors, dry_run=args.dry_run)
-        except psycopg.OperationalError as e:
-            if "does not exist" in str(e):
-                sys.exit("the database does not exist yet: run `make migrate` to create it")
-            sys.exit(f"cannot connect to the database: {e}")
+    try:
+        with psycopg.connect(args.url, autocommit=True) as conn:
+            report = sync(conn, data, chunks, vectors, dry_run=args.dry_run)
+    except psycopg.OperationalError as e:
+        if "does not exist" in str(e):
+            sys.exit("the database does not exist yet: run `make migrate` to create it")
+        sys.exit(f"cannot connect to the database (on a laptop, is `make tunnel` running?): {e}")
     print(json.dumps(report, indent=2))
     print("dry run: nothing was saved" if args.dry_run else "loaded")
 
