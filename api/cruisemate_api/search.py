@@ -104,9 +104,11 @@ ORDER BY f.score DESC, similarity DESC
 
 
 NAMES_SQL = """
-SELECT 'ship' AS kind, name, website AS url FROM ships WHERE website IS NOT NULL
+SELECT 'ship' AS kind, s.name, s.website AS url, l.name AS line_name, l.website AS line_url
+FROM ships s LEFT JOIN cruise_lines l ON l.line_id = s.line_id
+WHERE s.website IS NOT NULL
 UNION ALL
-SELECT 'line', name, website FROM cruise_lines WHERE website IS NOT NULL
+SELECT 'line', name, website, NULL, NULL FROM cruise_lines WHERE website IS NOT NULL
 """
 # What visitors call a line besides its full name: "Carnival", "Norwegian", "NCL".
 LINE_SUFFIX = re.compile(r"\s+(Cruise Line|Cruises|Line)$", re.IGNORECASE)
@@ -130,11 +132,20 @@ class Names:
             also = ALSO_PLACES.get(row["name"]) if row["kind"] == "ship" else None
             self.patterns.append((re.compile(rf"\b(?:{words})\b", re.IGNORECASE),
                                   re.compile(rf"\b(?:{also})", re.IGNORECASE) if also else None,
-                                  {"kind": row["kind"], "name": row["name"], "url": row["url"]}))
+                                  {"kind": row["kind"], "name": row["name"], "url": row["url"]},
+                                  line_link(row.get("line_name"), row.get("line_url"))))
 
     def find(self, text: str) -> list[dict]:
-        return [link for pattern, also, link in self.patterns
-                if pattern.search(text) and (also is None or also.search(text))]
+        """The named ships and lines; a named ship brings its line's website along."""
+        out = []
+        for pattern, also, link, line in self.patterns:
+            if pattern.search(text) and (also is None or also.search(text)):
+                out += [link, line] if line else [link]
+        return out
+
+
+def line_link(name: str | None, url: str | None) -> dict | None:
+    return {"kind": "line", "name": name, "url": url} if name and url else None
 
 
 class PostgresSearch:
