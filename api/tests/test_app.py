@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from cruisemate_api.app import client_ip, create_app, estimate_tokens, hash_ip
-from cruisemate_api.llm import Answer, Turn, cited, messages, with_sources
+from cruisemate_api.llm import Answer, Turn, Usage, cited, language_ok, messages, needs_english, with_sources
 from cruisemate_api.search import Chunk, Found, search_text
 from cruisemate_api.settings import load_limits
 from cruisemate_api.store import Refused
@@ -54,6 +54,10 @@ class FakeModel:
             raise self.error
         answer.usage.output_tokens = 20
         answer.usage.stop_reason = self.stop_reason
+
+    async def to_english(self, text):
+        self.translated = text
+        return "Which deck has the spa?", Usage(30, 10, "end_turn")
 
 
 CHUNKS = [Chunk("a", "Icon of the Seas deck plan, Deck 10", "Deck 10 has ...", "https://example.com/icon", 0.75),
@@ -295,3 +299,42 @@ def test_the_api_stops_without_a_model_setting(missing):
 def test_the_api_stops_on_a_price_that_is_not_a_number():
     with pytest.raises(SystemExit, match="must be numbers"):
         load_limits(env={**MODEL_ENV, "CHAT_PRICE_INPUT": "one dollar"})
+
+
+@pytest.mark.parametrize("text, ok", [
+    ("Which deck has the spa?", True),
+    ("На какой палубе спа?", True),
+    ("Café on Wonder of the Seas — deck 5? 🚢", True),
+    ("ما هو تدريب السلامة؟", False),
+    ("Ի՞նչ է muster drill-ը", False),
+    ("Which deck 有 the spa?", False),
+])
+def test_only_english_and_russian_letters_pass(text, ok):
+    assert language_ok(text) is ok
+
+
+async def test_other_languages_are_refused_before_any_cost():
+    store, model = FakeStore(), FakeModel()
+    async with client(store, model) as c:
+        r = await c.post("/api/chat", json={"question": "Ի՞նչ է muster drill-ը"})
+    assert r.status_code == 422 and "English or Russian" in r.json()["message"]
+    assert store.reserved == [] and model.calls == []
+
+
+async def test_russian_is_searched_in_english_and_the_translation_is_paid_for():
+    store, model, search = FakeStore(), FakeModel(), FakeSearch()
+    async with client(store, model, search=search) as c:
+        r = await c.post("/api/chat", json={"question": "На какой палубе спа?"})
+    assert parse(r.text)[-1][0] == "done"
+    assert model.translated == "На какой палубе спа?" and search.texts == ["Which deck has the spa?"]
+    assert model.calls[0][0] == "На какой палубе спа?"  # Claude still answers the question as asked
+    embed_cost = Found(embed_tokens=10).embed_cost
+    assert store.finished[0][4] == LIMITS.cost(100, 20) + LIMITS.cost(30, 10) + embed_cost
+
+
+async def test_english_is_not_translated():
+    model, search = FakeModel(), FakeSearch()
+    async with client(model=model, search=search) as c:
+        await c.post("/api/chat", json={"question": "Which deck has the spa?"})
+    assert not hasattr(model, "translated") and search.texts == ["Which deck has the spa?"]
+    assert needs_english("Which deck?") is False and needs_english("Какая палуба?") is True

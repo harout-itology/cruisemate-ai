@@ -24,13 +24,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .llm import SYSTEM_PROMPT, Answer, Model, Turn, cited
+from .llm import (SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
+                  language_ok, needs_english)
 from .search import Found, Search, search_text
 from .settings import Limits
 from .store import Refused, Store
 
 log = logging.getLogger("cruisemate.api")
 
+ONLY_ENGLISH_AND_RUSSIAN = ("Please ask in English or Russian. "
+                            "Пожалуйста, задайте вопрос на английском или русском.")
 HISTORY_ANSWER_MAX_CHARS = 4000  # an answer is at most a few hundred tokens
 CHUNK_MAX_TOKENS = 500  # the ingestion's largest chunk; used to reserve budget for the sources
 
@@ -99,6 +102,8 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
             return refuse(422, "Type a question first.")
         if len(question) > limits.question_max_chars:
             return refuse(422, f"Please shorten your question to {limits.question_max_chars} characters.")
+        if not language_ok(question):
+            return refuse(422, ONLY_ENGLISH_AND_RUSSIAN)
         history = [Turn(t.question, t.answer) for t in body.history[-limits.history_max_turns:]] \
             if limits.history_max_turns else []
         if in_flight >= limits.concurrent_answers + limits.queue_size:
@@ -107,6 +112,9 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
         texts = [SYSTEM_PROMPT, question, *(t.question + t.answer for t in history)]
         sources_tokens = limits.search_top_k * CHUNK_MAX_TOKENS
         reserve_usd = limits.cost(estimate_tokens(*texts) + sources_tokens, limits.answer_max_tokens)
+        query = search_text(question, history[-1].question if history else None)
+        if needs_english(query):
+            reserve_usd += limits.cost(estimate_tokens(TRANSLATE_PROMPT, query), TRANSLATE_MAX_TOKENS)
         try:
             outcome = await store.reserve(hash_ip(client_ip(request), ip_secret), reserve_usd)
         except Exception:
@@ -121,12 +129,15 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
 
         async def events():
             nonlocal in_flight
-            answer, found, text = Answer(), Found(), []
+            answer, found, text, translated = Answer(), Found(), [], Usage()
             status, started, asked = "failed", time.monotonic(), False
             try:
                 async with slots:
                     async with asyncio.timeout(limits.answer_timeout_seconds):
-                        found = await search.find(search_text(question, history[-1].question if history else None))
+                        english = query
+                        if needs_english(query):
+                            english, translated = await model.to_english(query)
+                        found = await search.find(english)
                         asked = True
                         async for piece in model.stream(question, history, found.chunks, answer):
                             text.append(piece)
@@ -150,16 +161,19 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                 in_flight -= 1
                 u = answer.usage
                 known = u.input_tokens is not None and u.output_tokens is not None
+                t = translated
+                before = found.embed_cost + (limits.cost(t.input_tokens, t.output_tokens)
+                                             if t.input_tokens is not None and t.output_tokens is not None else 0)
                 # Unknown Claude tokens after Claude was asked: keep the reserved maximum (cost None).
                 if known:
-                    cost = limits.cost(u.input_tokens, u.output_tokens) + found.embed_cost
+                    cost = limits.cost(u.input_tokens, u.output_tokens) + before
                 else:
-                    cost = None if asked else found.embed_cost
+                    cost = None if asked else before
                 log.info(json.dumps({
                     "event": "answer", "id": str(answer_id), "status": status,
                     "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
                     "stop_reason": u.stop_reason, "cost_usd": str(cost) if cost is not None else None,
-                    "search_mode": limits.search_mode, "best_similarity": found.best_similarity,
+                    "translated": t.input_tokens is not None, "search_mode": limits.search_mode, "best_similarity": found.best_similarity,
                     "sources_sent": len(found.chunks),
                     "sources_cited": len(cited("".join(text), len(found.chunks))),
                     "embed_ms": found.embed_ms, "search_ms": found.search_ms,
