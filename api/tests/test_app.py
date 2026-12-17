@@ -8,8 +8,8 @@ import httpx
 import pytest
 
 from cruisemate_api.app import client_ip, create_app, estimate_tokens, hash_ip
-from cruisemate_api.llm import Answer, Turn, Usage, cited, language_ok, messages, needs_english, with_sources
-from cruisemate_api.search import Chunk, Found, search_text
+from cruisemate_api.llm import Answer, Turn, Usage, cited, language_ok, links, messages, needs_english, with_sources
+from cruisemate_api.search import Names, Chunk, Found, search_text
 from cruisemate_api.settings import load_limits
 from cruisemate_api.store import Refused
 
@@ -60,8 +60,10 @@ class FakeModel:
         return "Which deck has the spa?", Usage(30, 10, "end_turn")
 
 
-CHUNKS = [Chunk("a", "Icon of the Seas deck plan, Deck 10", "Deck 10 has ...", "https://example.com/icon", 0.75),
-          Chunk("b", "Royal Caribbean FAQ: Wifi", "Wifi is ...", None, 0.6)]
+CHUNKS = [Chunk("a", "Icon of the Seas deck plan, Deck 10", "Deck 10 has ...", "https://example.com/icon", 0.75,
+                "deck_plan", "Icon of the Seas", "Royal Caribbean", "https://example.com"),
+          Chunk("b", "Royal Caribbean FAQ: Wifi", "Wifi is ...", "https://example.com/faq", 0.6,
+                "faq", None, "Royal Caribbean", "https://example.com")]
 
 
 class FakeSearch:
@@ -100,7 +102,7 @@ async def test_streams_the_answer_then_done_and_records_the_real_cost():
         r = await c.post("/api/chat", json={"question": "Hi?"}, headers={"x-forwarded-for": "1.2.3.4"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     assert parse(r.text) == [("message", {"text": "Hello "}), ("message", {"text": "sailor"}),
-                             ("done", {"answer_id": str(uuid.UUID(int=1)), "sources": []})]
+                             ("done", {"answer_id": str(uuid.UUID(int=1)), "links": []})]
     assert store.reserved[0][0] == hash_ip("1.2.3.4", b"secret")
     embed_cost = Found(embed_tokens=10).embed_cost
     assert store.finished == [(uuid.UUID(int=1), "done", 100, 20, LIMITS.cost(100, 20) + embed_cost)]
@@ -243,7 +245,7 @@ def test_follow_ups_search_with_the_previous_question():
     assert search_text("Hi", None) == "Hi"
 
 
-async def test_sends_the_found_passages_and_returns_only_the_cited_sources():
+async def test_sends_the_found_passages_and_links_only_the_cited_ones():
     model = FakeModel(pieces=("Deck 10 has a pool ", "[2]."))
     search = FakeSearch(CHUNKS)
     history = [{"question": "Tell me about Icon of the Seas", "answer": "It is big."}]
@@ -251,8 +253,42 @@ async def test_sends_the_found_passages_and_returns_only_the_cited_sources():
         r = await c.post("/api/chat", json={"question": "And deck 10?", "history": history})
     assert search.texts == ["Tell me about Icon of the Seas\nAnd deck 10?"]
     assert model.sources == CHUNKS
-    assert parse(r.text)[-1] == ("done", {"answer_id": str(uuid.UUID(int=1)), "sources": [
-        {"n": 2, "title": "Royal Caribbean FAQ: Wifi", "url": None}]})
+    assert parse(r.text)[-1] == ("done", {"answer_id": str(uuid.UUID(int=1)), "links": [
+        {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]})
+
+
+def test_links_give_the_ship_page_or_the_line_website_once_each():
+    general = Chunk("g", "Packing tips", "Pack light.", None, 0.7)
+    other = Chunk("c", "Royal Caribbean FAQ: Drinks", "...", "https://example.com/faq", 0.6,
+                  "faq", None, "Royal Caribbean", "https://example.com")
+    assert links([*CHUNKS, general, other], [1, 2, 3, 4]) == [
+        {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"},
+        {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]
+    assert links([general], [1]) == []
+
+
+def test_links_put_named_ships_first_and_drop_repeats():
+    named = [{"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"},
+             {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"}]
+    assert links(CHUNKS, [1, 2], named) == [named[1], named[0]]
+    assert links([], [], named) == [named[1], named[0]]
+
+
+def test_names_match_ships_and_what_visitors_call_lines():
+    names = Names([{"kind": "line", "name": "Norwegian Cruise Line", "url": "https://ncl.example"},
+                   {"kind": "line", "name": "Holland America Line", "url": "https://hal.example"},
+                   {"kind": "ship", "name": "Icon of the Seas", "url": "https://icon.example"}])
+    assert [l["name"] for l in names.find("How big is icon of the seas?")] == ["Icon of the Seas"]
+    assert [l["name"] for l in names.find("Wifi on NCL vs Holland America?")] == \
+        ["Norwegian Cruise Line", "Holland America Line"]
+    assert names.find("What should I pack?") == []
+    assert names.find("Is Norwegiana a word?") == []
+
+
+def test_a_ship_named_like_a_city_needs_the_word_ship():
+    names = Names([{"kind": "ship", "name": "Rotterdam", "url": "https://rotterdam.example"}])
+    assert names.find("What is there to do in Rotterdam?") == []
+    assert [l["name"] for l in names.find("How many decks does the Rotterdam ship have?")] == ["Rotterdam"]
 
 
 async def test_a_failed_search_ends_with_an_error_and_never_asks_claude():

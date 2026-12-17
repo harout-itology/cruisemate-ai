@@ -2,9 +2,11 @@
 
 POST /api/chat      {"question": "...", "history": [{"question": "...", "answer": "..."}]}
                     -> text/event-stream: data {"text"} pieces, then
-                       event done {"answer_id", "sources": [{"n", "title", "url"}]}
+                       event done {"answer_id", "links": [{"kind": "line" | "ship", "name", "url"}]}
                        or event error {"message"}. Refusals are JSON {"message"} with 422/429/503.
-                       sources: the passages the answer cites as [n], in order of first use.
+                       The answer cites its passages as [n], which the page hides; links are the
+                       pages of the ships and lines the question names or the cited passages
+                       come from, at most 3.
 POST /api/feedback  {"answer_id": "...", "rating": "up" | "down"} -> 204
 GET  /api/health    -> {"ok": true}
 """
@@ -25,7 +27,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .llm import (SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
-                  language_ok, needs_english)
+                  language_ok, links, needs_english)
 from .search import Found, Search, search_text
 from .settings import Limits
 from .store import Refused, Store
@@ -146,9 +148,8 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                     yield sse({"message": "Sorry, I can't help with that one. Try asking about ships, cabins or decks."}, "error")
                 else:
                     status = "done"
-                    sources = [{"n": n, "title": found.chunks[n - 1].title, "url": found.chunks[n - 1].url}
-                               for n in cited("".join(text), len(found.chunks))]
-                    yield sse({"answer_id": str(answer_id), "sources": sources}, "done")
+                    shown = links(found.chunks, cited("".join(text), len(found.chunks)), found.named)
+                    yield sse({"answer_id": str(answer_id), "links": shown}, "done")
             except TimeoutError:
                 yield sse({"message": "That took too long. Please try again."}, "error")
             except (asyncio.CancelledError, GeneratorExit):
