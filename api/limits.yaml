@@ -3,7 +3,7 @@
 
 # Per visitor, counted by IP address (stored only as a keyed hash).
 per_ip:
-  per_minute: 10
+  per_minute: 5
   per_day: 100          # over the last 24 hours
 
 # Spending on Claude for everyone together, in US dollars. Days, weeks

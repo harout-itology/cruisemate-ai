@@ -44,7 +44,7 @@ systemDark.addEventListener("change", applyTheme);
 const CHAT_URL = "/api/chat";
 const FEEDBACK_URL = "/api/feedback";
 const HISTORY_SENT = 5;     // earlier exchanges sent along with a question
-const CHAT_MAX_TURNS = 10;  // after this many questions, the next one starts a new chat
+const CHAT_MAX_TURNS = 50;  // after this many questions, the next one starts a new chat
 
 /** An error whose message is written for visitors and safe to show. */
 class VisibleError extends Error {}
