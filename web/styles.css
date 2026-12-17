@@ -258,6 +258,14 @@ button { cursor: pointer; }
 .sources ul { margin: 0; padding: 0; list-style: none; display: inline; }
 .sources li { display: inline; }
 .sources li + li::before { content: " · "; }
+.choices p { margin: 0 0 .5rem; color: var(--muted); }
+.choices ul { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.choices button { /* like the example questions' chips */
+  min-height: 2.75rem; padding: .4rem 1.05rem;
+  border: 1px solid var(--control-line); border-radius: 99px; background: none;
+  transition: background-color .2s, border-color .2s, transform .25s var(--swing);
+}
+.choices button:hover { background: var(--tint); border-color: var(--link); transform: translateY(-3px); }
 .feedback { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
 .feedback button {
   display: grid; place-items: center; width: 2.75rem; height: 2.75rem;

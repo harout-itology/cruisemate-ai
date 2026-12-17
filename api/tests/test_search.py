@@ -40,12 +40,18 @@ CHUNKS = [
 @pytest.fixture
 async def pool():
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS chunks")
-        for name in ("0001_extensions.sql", "0003_chunks.sql"):
+        conn.execute("DROP TABLE IF EXISTS chunks, cabins, ports, ships, cruise_lines")
+        for name in ("0001_extensions.sql", "0002_lookup_tables.sql", "0003_chunks.sql"):
             conn.execute(up(name))
+        conn.execute("INSERT INTO cruise_lines VALUES ('22', 'RCC', 'Royal Caribbean', 'https://rc.example'), "
+                     "('15', 'HAL', 'Holland America Line', 'https://hal.example')")
+        conn.execute("INSERT INTO ships (ship_id, name, line_id, line_code, website) VALUES "
+                     "('1', 'Icon of the Seas', '22', 'RCC', 'https://icon.example'), "
+                     "('2', 'Wonder of the Seas', '22', 'RCC', 'https://wonder.example')")
         for id_, title, text, v in CHUNKS:
             conn.execute("INSERT INTO chunks (id, kind, text, title, source_key, tokens, embedding) "
                          "VALUES (%s, 'faq', %s, %s, 'test', 10, %s::vector)", (id_, text, title, str(v)))
+        conn.execute("""UPDATE chunks SET metadata = '{"ship_name": "Icon of the Seas"}' WHERE id = 'deck'""")
     p = AsyncConnectionPool(URL, min_size=1, max_size=2, open=False)
     await p.open()
     yield p
@@ -95,3 +101,14 @@ async def test_top_k_limits_the_chunks_sent(pool):
 async def test_a_question_with_no_searchable_words_still_searches_by_meaning(pool):
     found = await search(pool, vector(1, 0.05)).find("?!")
     assert found.chunks[0].id == "deck"
+
+
+async def test_offers_the_lines_then_the_best_covered_ships_of_a_named_line(pool):
+    general = await search(pool, vector(0.1, 1)).find("Is there wifi?")
+    assert general.choices == {"kind": "line", "names": ["Holland America Line", "Royal Caribbean"]}
+    line = await search(pool, vector(0.1, 1)).find("Is there wifi on Royal Caribbean?")
+    assert line.choices == {"kind": "ship", "names": ["Icon of the Seas", "Wonder of the Seas"]}
+    ship = await search(pool, vector(1, 0.1)).find("Deck 10 on Icon of the Seas?")
+    assert ship.choices is None
+    greeting = await search(pool, vector(0, 0, 0, 1)).find("Hi")
+    assert greeting.choices is None

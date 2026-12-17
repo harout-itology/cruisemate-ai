@@ -7,7 +7,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from cruisemate_api.app import client_ip, create_app, estimate_tokens, hash_ip
+from cruisemate_api.app import choices, client_ip, create_app, estimate_tokens, hash_ip
 from cruisemate_api.llm import Answer, Turn, Usage, cited, language_ok, links, messages, needs_english, with_sources
 from cruisemate_api.search import Names, Chunk, Found, search_text
 from cruisemate_api.settings import load_limits
@@ -67,15 +67,16 @@ CHUNKS = [Chunk("a", "Icon of the Seas deck plan, Deck 10", "Deck 10 has ...", "
 
 
 class FakeSearch:
-    def __init__(self, chunks=(), error=None, named=()):
-        self.chunks, self.error, self.named = list(chunks), error, list(named)
+    def __init__(self, chunks=(), error=None, named=(), choices=None):
+        self.chunks, self.error, self.named, self.choices = list(chunks), error, list(named), choices
         self.texts = []
 
     async def find(self, text):
         self.texts.append(text)
         if self.error:
             raise self.error
-        return Found(self.chunks, best_similarity=0.75 if self.chunks else 0.12, embed_tokens=10, named=self.named)
+        return Found(self.chunks, best_similarity=0.75 if self.chunks else 0.12, embed_tokens=10, named=self.named,
+                     choices=self.choices)
 
 
 def client(store=None, model=None, limits=LIMITS, search=None):
@@ -290,6 +291,46 @@ def test_a_named_ship_brings_its_cruise_line_along():
     assert names.find("How big is Icon of the Seas?") == [
         {"kind": "ship", "name": "Icon of the Seas", "url": "https://icon.example"},
         {"kind": "line", "name": "Royal Caribbean", "url": "https://rc.example"}]
+
+
+FLEET = Names([
+    {"kind": "line", "name": "Carnival Cruise Line", "url": "https://carnival.example"},
+    {"kind": "line", "name": "Princess Cruises", "url": "https://princess.example"},
+    *({"kind": "ship", "name": f"Carnival Ship {i}", "url": f"https://carnival.example/{i}",
+       "line_name": "Carnival Cruise Line", "line_url": "https://carnival.example"} for i in range(1, 9))])
+
+
+def test_a_general_question_offers_the_cruise_lines():
+    assert FLEET.choices(FLEET.find("What should I pack?")) == {
+        "kind": "line", "names": ["Carnival Cruise Line", "Princess Cruises"]}
+
+
+def test_a_question_about_a_line_offers_six_of_its_ships():
+    assert FLEET.choices(FLEET.find("Tell me about Carnival Cruise Line")) == {
+        "kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
+    assert FLEET.choices(FLEET.find("Tell me about Princess")) is None  # no ships known
+
+
+def test_a_question_about_a_ship_offers_nothing():
+    assert FLEET.choices(FLEET.find("How big is Carnival Ship 2?")) is None
+
+
+def test_a_choice_asks_the_question_again_naming_it():
+    offered = {"kind": "line", "names": ["Carnival Cruise Line"]}
+    assert choices("What should I pack?", offered) == {
+        "prompt": "Choose a cruise line for a more accurate answer:",
+        "options": [{"name": "Carnival Cruise Line", "question": "What should I pack? (Carnival Cruise Line)"}]}
+    ships = choices("What should I pack? (Carnival Cruise Line)", {"kind": "ship", "names": ["Carnival Ship 1"]})
+    assert ships["options"][0]["question"] == "What should I pack? (Carnival Ship 1)"
+    assert choices("Что взять с собой?", offered)["prompt"].startswith("Выберите")
+
+
+async def test_the_choices_come_with_the_answer():
+    search = FakeSearch(CHUNKS, choices={"kind": "line", "names": ["Carnival Cruise Line"]})
+    async with client(search=search) as c:
+        r = await c.post("/api/chat", json={"question": "What should I pack?"})
+    assert parse(r.text)[-1][1]["choices"]["options"] == [
+        {"name": "Carnival Cruise Line", "question": "What should I pack? (Carnival Cruise Line)"}]
 
 
 def test_a_ship_named_like_a_city_needs_the_word_ship():
