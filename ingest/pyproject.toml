@@ -24,6 +24,7 @@ cruisemate-ingest = "cruisemate_ingest.cli:main"
 cruisemate-embed = "cruisemate_ingest.embed:main"
 cruisemate-load = "cruisemate_ingest.load:main"
 cruisemate-migrate = "cruisemate_ingest.migrate:main"
+cruisemate-tunnel = "cruisemate_ingest.tunnel:main"
 
 [build-system]
 requires = ["hatchling"]

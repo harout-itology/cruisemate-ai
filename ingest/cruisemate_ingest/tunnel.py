@@ -73,3 +73,23 @@ def tunnel(url: str, timeout: float = 15):
         except subprocess.TimeoutExpired:
             proc.kill()
         print("closed SSH tunnel")
+
+
+def main() -> None:
+    """`make tunnel`: keep the tunnel open until Ctrl+C, for the API running in Docker on a laptop."""
+    from dotenv import find_dotenv, load_dotenv
+
+    load_dotenv(find_dotenv(usecwd=True) or REPO / ".env")
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        raise SystemExit("set DATABASE_URL in .env")
+    port = int(conninfo_to_dict(url).get("port") or 5432)
+    if _port_open(port):
+        raise SystemExit(f"something already listens on localhost:{port}; it may be a tunnel you opened earlier")
+    with tunnel(url):
+        print("tunnel open; press Ctrl+C to close it")
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            pass

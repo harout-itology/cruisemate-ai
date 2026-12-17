@@ -224,6 +224,7 @@ button { cursor: pointer; }
 /* ---------- Answers ---------- */
 .answers { max-width: var(--page); margin: 0 auto; padding: 0 1rem 3.5rem; }
 .answers h2 { font-size: 1.15rem; }
+.answers-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .preview-note { color: var(--muted); font-size: .9375rem; }
 .answers > ol { margin-top: 1rem; padding: 0; list-style: none; }
 .qa { padding: 1.5rem 0; border-top: 1px solid var(--line); animation: rise .5s var(--ease) both; }

@@ -29,11 +29,5 @@ server {
         try_files $uri $uri/ =404;
     }
 
-    # When the backend exists, add a "chat" service to docker-compose.yml and enable:
-    # location = /chat {
-    #     proxy_pass http://chat:8000;
-    #     proxy_http_version 1.1;
-    #     proxy_buffering off;        # required, or streamed words arrive all at once
-    #     proxy_read_timeout 120s;
-    # }
+    # The chat API is not served here: Caddy sends /api/* straight to it.
 }

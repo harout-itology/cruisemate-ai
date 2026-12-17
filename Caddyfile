@@ -2,8 +2,19 @@
 # Caddy gets Let's Encrypt certificates; locally they start with http://,
 # so Caddy serves plain HTTP with no certificate.
 {$SITE_ADDRESS} {
-	encode gzip
-	reverse_proxy web:80
+	# The chat API. Caddy sets X-Forwarded-For to the visitor's address and
+	# ignores any value the visitor sent, which the API's per-IP limits rely on.
+	# No gzip here: it would hold back the streamed words.
+	handle /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode gzip
+		reverse_proxy web:80
+	}
 }
 
 {$WWW_ADDRESS} {

@@ -1,0 +1,29 @@
+# Limits for the public chat API. There is no sign-in, so these protect the
+# server and the bill. Change a number, then run `make restart`.
+
+# Per visitor, counted by IP address (stored only as a keyed hash).
+per_ip:
+  per_minute: 10
+  per_day: 100          # over the last 24 hours
+
+# Spending on Claude for everyone together, in US dollars. Days, weeks
+# (starting Monday) and months start at midnight UTC. When one is used up,
+# the chat says to come back later.
+budget_usd:
+  day: 1.00
+  week: 5.00
+  month: 15.00
+
+# Size of one question and answer.
+question_max_chars: 500
+answer_max_tokens: 500
+history_max_turns: 5   # earlier questions and answers sent along for follow-ups
+
+# Answers written at the same time, how many may wait for a free slot, and
+# how long one answer may take before it is stopped.
+concurrent_answers: 5
+queue_size: 10
+answer_timeout_seconds: 60
+
+# The Claude model and its prices are set in .env (CHAT_MODEL and the
+# CHAT_PRICE_* settings), not here.
