@@ -469,7 +469,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function makeEmma() {
     const button = $("emma"), bubble = $("bubble"), full = $("full-emma"), body = document.body;
     const nodder = $("emma-hero").querySelector(".emma-nod");
-    const quips = ["Hi, I'm Emma. Ask me anything.", "Midship cabins sway the least.", "Aft is the back. Forward is the front.", "Pack a swimsuit in your carry-on.", "Port is left. Both have four letters."];
+    const quips = ["Hi, I'm Emma. Ask me anything.", "Ask me in English or Russian.", "Midship cabins sway the least.", "Aft is the back. Forward is the front.", "Pack a swimsuit in your carry-on.", "Port is left. Both have four letters."];
     let state = "idle", backToIdle, hideBubble, closeMouth, quip = 0;
     const REST = 0, SMILE = 0.42;
     let mouth = REST, mouthGoal = REST, mouthFrame = 0;
