@@ -10,6 +10,7 @@ dependencies = [
     "psycopg-pool",
     "pyyaml",
     "uvicorn[standard]",
+    "boto3>=1.45.2",
 ]
 
 [dependency-groups]

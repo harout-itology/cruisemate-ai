@@ -34,9 +34,10 @@ systemDark.addEventListener("change", applyTheme);
    and expects a text/event-stream reply:
      data: {"text": "Hello "}                     one per chunk
      event: done   data: {"answer_id": "...",     end of answer, all fields optional
-                          "sources": [{"title": "...", "detail": "page 4", "url": "..."}],
+                          "sources": [{"n": 2, "title": "...", "detail": "page 4", "url": "..."}],
                           "images":  [{"url": "...", "caption": "..."}]}
      event: error  data: {"message": "..."}
+   A source's n is the number the answer cites it by, as [2].
    A refusal (429, 422, 503...) may carry {"message": "..."}, which is shown as is.
    Thumbs go to POST /api/feedback  { "answer_id": "...", "rating": "up" | "down" }
    Set USE_MOCK to true to try the page without the API (sample answers).
@@ -44,7 +45,7 @@ systemDark.addEventListener("change", applyTheme);
 const USE_MOCK = false;
 const CHAT_URL = "/api/chat";
 const FEEDBACK_URL = "/api/feedback";
-const HISTORY_SENT = 4;     // earlier exchanges sent along with a question
+const HISTORY_SENT = 5;     // earlier exchanges sent along with a question
 const CHAT_MAX_TURNS = 10;  // after this many questions, the next one starts a new chat
 const chat = USE_MOCK ? chatMock : chatSSE;
 
@@ -335,7 +336,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const emma = makeEmma();
   let request = null; // AbortController while an answer is in progress
-  let turns = conversation.load(); // [{ question, answer, answer_id, rating? }] of this chat, oldest first
+  let turns = conversation.load(); // [{ question, answer, answer_id, sources?, rating? }] of this chat, oldest first
 
   /* Asking */
   async function ask(question) {
@@ -378,7 +379,7 @@ document.addEventListener("DOMContentLoaded", () => {
     status.textContent = problem ? problem : stopped ? "Stopped." : `Emma says: ${entry.text()}`;
 
     if (!failure && !stopped) {
-      turns.push({ question, answer, answer_id: final.answer_id });
+      turns.push({ question, answer, answer_id: final.answer_id, sources: final.sources });
       conversation.save(turns);
     }
     request = null;
@@ -404,9 +405,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!turns.length) return;
     $("answers").hidden = false;
     document.body.classList.add("has-chat");
-    for (const { question, answer, answer_id, rating } of turns) {
+    for (const { question, answer, answer_id, sources, rating } of turns) {
       const entry = makeEntry(question);
-      entry.finish(answer, { stopped: false, final: { answer_id, rating }, problem: null });
+      entry.finish(answer, { stopped: false, final: { answer_id, sources, rating }, problem: null });
       log.prepend(entry.node);
     }
   }
@@ -454,10 +455,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function sourceList(sources) {
     const list = el("ul");
-    for (const { title, detail, url } of sources) {
+    for (const { n, title, detail, url } of sources) {
       const href = url && safeUrl(url);
       const name = href ? el("a", { href: href.href, target: "_blank", rel: "noopener noreferrer" }, title) : title;
-      list.append(el("li", {}, name, detail ? `, ${detail}` : ""));
+      list.append(el("li", {}, Number.isInteger(n) ? `[${n}] ` : "", name, detail ? `, ${detail}` : ""));
     }
     return el("div", { className: "sources" }, sources.length > 1 ? "Sources: " : "Source: ", list);
   }

@@ -29,11 +29,16 @@ class Limits:
     effort: str | None  # only for models that take it (Claude Haiku 5.5)
     price_input: Decimal   # dollars per million input tokens
     price_output: Decimal  # dollars per million output tokens
+    search_mode: str = "hybrid"     # hybrid, vector or keyword
+    search_candidates: int = 20
+    search_top_k: int = 5
+    search_min_similarity: float = 0.40
 
     def cost(self, input_tokens: int, output_tokens: int) -> Decimal:
         return (input_tokens * self.price_input + output_tokens * self.price_output) / 1_000_000
 
 
+SEARCH_MODES = ("hybrid", "vector", "keyword")
 MODEL_SETTINGS = ("CHAT_MODEL", "CHAT_PRICE_INPUT", "CHAT_PRICE_OUTPUT")
 
 
@@ -49,6 +54,9 @@ def load_limits(path: Path | None = None, env: Mapping[str, str] = os.environ) -
         price_input, price_output = money(env["CHAT_PRICE_INPUT"]), money(env["CHAT_PRICE_OUTPUT"])
     except ArithmeticError:
         raise SystemExit("CHAT_PRICE_INPUT and CHAT_PRICE_OUTPUT must be numbers, e.g. 1.00") from None
+    search = raw["search"]
+    if search["mode"] not in SEARCH_MODES:
+        raise SystemExit(f"search mode must be one of {', '.join(SEARCH_MODES)} in {path.name}")
     return Limits(
         per_ip_minute=int(raw["per_ip"]["per_minute"]),
         per_ip_day=int(raw["per_ip"]["per_day"]),
@@ -65,6 +73,10 @@ def load_limits(path: Path | None = None, env: Mapping[str, str] = os.environ) -
         effort=env.get("CHAT_EFFORT") or None,
         price_input=price_input,
         price_output=price_output,
+        search_mode=search["mode"],
+        search_candidates=int(search["candidates"]),
+        search_top_k=int(search["top_k"]),
+        search_min_similarity=float(search["min_similarity"]),
     )
 
 

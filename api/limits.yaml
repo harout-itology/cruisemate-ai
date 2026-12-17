@@ -25,5 +25,15 @@ concurrent_answers: 5
 queue_size: 10
 answer_timeout_seconds: 60
 
+# Searching CruiseMate's guides before each answer.
+search:
+  mode: hybrid          # hybrid (meaning + keywords), vector (meaning only) or keyword
+  candidates: 20        # best matches taken from each kind of search before merging
+  top_k: 5              # most passages sent to Claude
+  # How close in meaning a passage must be to be sent (0 to 1). Measured on
+  # the guides: greetings and off-topic questions score about 0.12 to 0.16,
+  # questions the guides answer 0.7 to 0.95, near misses about 0.5.
+  min_similarity: 0.40
+
 # The Claude model and its prices are set in .env (CHAT_MODEL and the
 # CHAT_PRICE_* settings), not here.
