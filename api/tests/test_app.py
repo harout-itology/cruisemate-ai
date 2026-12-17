@@ -67,15 +67,15 @@ CHUNKS = [Chunk("a", "Icon of the Seas deck plan, Deck 10", "Deck 10 has ...", "
 
 
 class FakeSearch:
-    def __init__(self, chunks=(), error=None):
-        self.chunks, self.error = list(chunks), error
+    def __init__(self, chunks=(), error=None, named=()):
+        self.chunks, self.error, self.named = list(chunks), error, list(named)
         self.texts = []
 
     async def find(self, text):
         self.texts.append(text)
         if self.error:
             raise self.error
-        return Found(self.chunks, best_similarity=0.75 if self.chunks else 0.12, embed_tokens=10)
+        return Found(self.chunks, best_similarity=0.75 if self.chunks else 0.12, embed_tokens=10, named=self.named)
 
 
 def client(store=None, model=None, limits=LIMITS, search=None):
@@ -245,34 +245,32 @@ def test_follow_ups_search_with_the_previous_question():
     assert search_text("Hi", None) == "Hi"
 
 
-async def test_sends_the_found_passages_and_links_only_the_cited_ones():
+SHIP = {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"}
+LINE = {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}
+
+
+async def test_a_follow_up_links_what_the_conversation_names_not_what_the_answer_cites():
     model = FakeModel(pieces=("On Royal Caribbean, deck 10 has a pool ", "[2]."))
-    search = FakeSearch(CHUNKS)
+    search = FakeSearch(CHUNKS, named=[SHIP, LINE])
     history = [{"question": "Tell me about Icon of the Seas", "answer": "It is big."}]
     async with client(model=model, search=search) as c:
         r = await c.post("/api/chat", json={"question": "And deck 10?", "history": history})
     assert search.texts == ["Tell me about Icon of the Seas\nAnd deck 10?"]
     assert model.sources == CHUNKS
-    assert parse(r.text)[-1] == ("done", {"answer_id": str(uuid.UUID(int=1)), "links": [
-        {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]})
+    assert parse(r.text)[-1] == ("done", {"answer_id": str(uuid.UUID(int=1)), "links": [SHIP, LINE]})
 
 
-def test_links_give_the_ship_page_or_the_line_website_once_each():
-    general = Chunk("g", "Packing tips", "Pack light.", None, 0.7)
-    other = Chunk("c", "Royal Caribbean FAQ: Drinks", "...", "https://example.com/faq", 0.6,
-                  "faq", None, "Royal Caribbean", "https://example.com")
-    answer = "Icon of the Seas [1] is a Royal Caribbean ship [2][4]. Pack light [3]."
-    assert links([*CHUNKS, general, other], [1, 2, 3, 4], answer=answer) == [
-        {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"},
-        {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]
-    assert links([general], [1]) == []
+def test_a_general_question_gets_no_link():
+    assert links([]) == []
 
 
-def test_links_put_named_ships_first_and_drop_repeats():
-    named = [{"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"},
-             {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"}]
-    assert links(CHUNKS, [1, 2], named) == [named[1], named[0]]
-    assert links([], [], named) == [named[1], named[0]]
+def test_a_question_about_a_line_gets_only_its_website():
+    assert links([LINE]) == [LINE]
+
+
+def test_a_question_about_ships_gets_their_pages_first_and_each_link_once():
+    other = {"kind": "ship", "name": "Utopia of the Seas", "url": "https://example.com/utopia"}
+    assert links([SHIP, LINE, other, LINE]) == [SHIP, other, LINE]
 
 
 def test_names_match_ships_and_what_visitors_call_lines():
@@ -292,20 +290,6 @@ def test_a_named_ship_brings_its_cruise_line_along():
     assert names.find("How big is Icon of the Seas?") == [
         {"kind": "ship", "name": "Icon of the Seas", "url": "https://icon.example"},
         {"kind": "line", "name": "Royal Caribbean", "url": "https://rc.example"}]
-
-
-def test_a_cited_deck_plan_links_the_ship_and_its_line():
-    assert links(CHUNKS, [1], answer="Deck 10 of Icon of the Seas has a pool [1].") == [
-        {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"},
-        {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]
-
-
-def test_a_general_answer_gets_no_link_from_the_line_it_borrowed_from():
-    hal = Chunk("h", "Holland America Line FAQ: Ship sizes", "...", "https://example.com/faq", 0.7,
-                "faq", None, "Holland America Line", "https://hal.example")
-    assert links([hal], [1], answer="Cruise ships range from small to large [1].") == []
-    assert links([hal], [1], answer="Holland America has mid-size ships [1].") == [
-        {"kind": "line", "name": "Holland America Line", "url": "https://hal.example"}]
 
 
 def test_a_ship_named_like_a_city_needs_the_word_ship():

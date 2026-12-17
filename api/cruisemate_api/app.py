@@ -148,8 +148,7 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                     yield sse({"message": "Sorry, I can't help with that one. Try asking about ships, cabins or decks."}, "error")
                 else:
                     status = "done"
-                    whole = "".join(text)
-                    shown = links(found.chunks, cited(whole, len(found.chunks)), found.named, whole)
+                    shown = links(found.named)
                     yield sse({"answer_id": str(answer_id), "links": shown}, "done")
             except TimeoutError:
                 yield sse({"message": "That took too long. Please try again."}, "error")
