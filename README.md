@@ -100,7 +100,7 @@ Browser ◄── answer, word by word, then its sources (Server-Sent Events) �
 | `CHAT_EFFORT` | Effort level, only for models that take it (`low` for Haiku 5.5); empty for Haiku 4.5 |
 | `CHAT_PRICE_INPUT`, `CHAT_PRICE_OUTPUT` | The model's price in US dollars per million input and output tokens; the budget uses them |
 
-The `chat_answers` table comes from migration `0005`: run `make migrate` once. On the server the API container needs an IAM role allowed to call `bedrock:InvokeModel` (Claude and Titan Text Embeddings V2) and `bedrock:InvokeModelWithResponseStream`, with the instance metadata hop limit set to 2 so a container can reach it.
+The `chat_answers` table comes from migration `0004`: run `make migrate` once. On the server the API container needs an IAM role allowed to call `bedrock:InvokeModel` (Claude and Titan Text Embeddings V2) and `bedrock:InvokeModelWithResponseStream`, with the instance metadata hop limit set to 2 so a container can reach it.
 
 `make test` runs all the tests, the ingest's and the API's, including the hybrid search SQL. Those that need Postgres (with pgvector) run only with `TEST_DATABASE_URL` set, as described under [Loading the data](#loading-the-data).
 

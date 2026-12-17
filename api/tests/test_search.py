@@ -41,7 +41,7 @@ CHUNKS = [
 async def pool():
     with psycopg.connect(URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS chunks")
-        for name in ("0001_extensions.sql", "0003_chunks.sql", "0004_chunk_fingerprint.sql"):
+        for name in ("0001_extensions.sql", "0003_chunks.sql"):
             conn.execute(up(name))
         for id_, title, text, v in CHUNKS:
             conn.execute("INSERT INTO chunks (id, kind, text, title, source_key, tokens, embedding) "

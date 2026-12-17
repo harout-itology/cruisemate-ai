@@ -47,7 +47,7 @@ def test_refusal_messages_say_when_to_come_back():
 
 URL = os.getenv("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not URL, reason="set TEST_DATABASE_URL to a throwaway Postgres")
-MIGRATION = Path(__file__).resolve().parents[2] / "db" / "migrations" / "0005_chat_answers.sql"
+MIGRATION = Path(__file__).resolve().parents[2] / "db" / "migrations" / "0004_chat_answers.sql"
 
 
 @pytest.fixture
