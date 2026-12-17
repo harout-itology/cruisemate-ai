@@ -300,19 +300,30 @@ FLEET = Names([
        "line_name": "Carnival Cruise Line", "line_url": "https://carnival.example"} for i in range(1, 9))])
 
 
+def offered(question):
+    return FLEET.choices(question, FLEET.find(question))
+
+
 def test_a_general_question_offers_the_cruise_lines():
-    assert FLEET.choices(FLEET.find("What should I pack?")) == {
+    assert offered("What should I pack?") == {
         "kind": "line", "names": ["Carnival Cruise Line", "Princess Cruises"]}
 
 
-def test_a_question_about_a_line_offers_six_of_its_ships():
-    assert FLEET.choices(FLEET.find("Tell me about Carnival Cruise Line")) == {
-        "kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
-    assert FLEET.choices(FLEET.find("Tell me about Princess")) is None  # no ships known
+def test_a_question_about_just_a_line_offers_six_of_its_ships():
+    six = {"kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
+    assert offered("Tell me about Carnival Cruise Line") == six
+    assert offered("Carnival?") == six
+    assert offered("What should I pack?\nWhat is Carnival?") == six  # the latest question counts
+    assert offered("Tell me about Princess") is None  # no ships known
+
+
+def test_a_question_about_something_on_a_line_offers_nothing():
+    assert offered("Does Carnival allow alcohol?") is None
+    assert offered("What should I pack? (Carnival Cruise Line)") is None
 
 
 def test_a_question_about_a_ship_offers_nothing():
-    assert FLEET.choices(FLEET.find("How big is Carnival Ship 2?")) is None
+    assert offered("How big is Carnival Ship 2?") is None
 
 
 def test_a_choice_asks_the_question_again_naming_it():

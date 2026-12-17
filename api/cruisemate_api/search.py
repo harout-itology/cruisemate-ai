@@ -117,6 +117,10 @@ SELECT 'line', name, website, NULL, NULL, 0 FROM cruise_lines WHERE website IS N
 ORDER BY kind, passages DESC, name
 """
 MAX_CHOICES = 6
+# Words that ask about a line without saying what about: "tell me about", "what is".
+JUST_ASKING = set("""tell me us about what what's whats who is are was the a an info information on
+of do does you know describe give overview more explain please can could i want to like hear
+learn cruise cruises line lines company""".split())
 # What visitors call a line besides its full name: "Carnival", "Norwegian", "NCL".
 LINE_SUFFIX = re.compile(r"\s+(Cruise Line|Cruises|Line)$", re.IGNORECASE)
 LINE_NICKNAMES = {"Norwegian Cruise Line": ["NCL"]}
@@ -156,15 +160,25 @@ class Names:
         return out
 
 
-    def choices(self, named: list[dict]) -> dict | None:
+    def choices(self, text: str, named: list[dict]) -> dict | None:
         """What to offer for a more accurate answer: a question that names no line
-        gets the cruise lines, one that names a line but no ship gets that line's
-        ships, and one that names a ship gets nothing."""
+        gets the cruise lines, one about nothing but a line ("Tell me about
+        Carnival") gets that line's ships, and any other gets nothing: "Does
+        Carnival allow alcohol?" is answered for the whole line."""
         if any(n["kind"] == "ship" for n in named):
             return None
         line = next((n["name"] for n in named if n["kind"] == "line"), None)
+        if line and not self.only_a_name(text.splitlines()[-1] if text.strip() else text):
+            return None
         names = self.ships.get(line, []) if line else self.lines
         return {"kind": "ship" if line else "line", "names": names[:MAX_CHOICES]} if names else None
+
+
+    def only_a_name(self, question: str) -> bool:
+        """Whether the question asks about nothing but the lines or ships it names."""
+        for pattern, _, _, _ in self.patterns:
+            question = pattern.sub(" ", question)
+        return all(w in JUST_ASKING for w in re.findall(r"[a-z']+", question.lower()))
 
 
 def line_link(name: str | None, url: str | None) -> dict | None:
@@ -212,7 +226,7 @@ class PostgresSearch:
         found.named = self.names.find(text)
         # Only a cruising question that found passages: not "hi" or an off-topic one.
         if found.chunks:
-            found.choices = self.names.choices(found.named)
+            found.choices = self.names.choices(text, found.named)
         return found
 
 

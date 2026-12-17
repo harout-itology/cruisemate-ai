@@ -103,11 +103,13 @@ async def test_a_question_with_no_searchable_words_still_searches_by_meaning(poo
     assert found.chunks[0].id == "deck"
 
 
-async def test_offers_the_lines_then_the_best_covered_ships_of_a_named_line(pool):
+async def test_offers_the_lines_or_the_best_covered_ships_of_a_line_asked_about(pool):
     general = await search(pool, vector(0.1, 1)).find("Is there wifi?")
     assert general.choices == {"kind": "line", "names": ["Holland America Line", "Royal Caribbean"]}
-    line = await search(pool, vector(0.1, 1)).find("Is there wifi on Royal Caribbean?")
+    line = await search(pool, vector(0.1, 1)).find("Tell me about Royal Caribbean")
     assert line.choices == {"kind": "ship", "names": ["Icon of the Seas", "Wonder of the Seas"]}
+    topic = await search(pool, vector(0.1, 1)).find("Is there wifi on Royal Caribbean?")
+    assert topic.choices is None
     ship = await search(pool, vector(1, 0.1)).find("Deck 10 on Icon of the Seas?")
     assert ship.choices is None
     greeting = await search(pool, vector(0, 0, 0, 1)).find("Hi")
