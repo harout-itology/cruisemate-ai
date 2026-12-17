@@ -257,7 +257,7 @@ button { cursor: pointer; }
 .sources { font-size: 1rem; color: var(--muted); }
 .sources ul { margin: 0; padding: 0; list-style: none; display: inline; }
 .sources li { display: inline; }
-.sources li + li::before { content: "; "; }
+.sources li + li::before { content: " · "; }
 .feedback { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
 .feedback button {
   display: grid; place-items: center; width: 2.75rem; height: 2.75rem;

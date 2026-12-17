@@ -9,6 +9,7 @@ sources.
 
 import asyncio
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -34,12 +35,17 @@ class Chunk:
     text: str
     url: str | None
     similarity: float  # cosine similarity of meaning, 0 to 1
+    kind: str = ""                # faq, deck_plan, ship or cruise_line
+    ship_name: str | None = None  # ship and deck_plan passages
+    line_name: str | None = None
+    line_url: str | None = None   # the cruise line's home page
 
 
 @dataclass
 class Found:
     chunks: list[Chunk] = field(default_factory=list)
     best_similarity: float | None = None  # of all candidates, kept or not: shows how close the data came
+    named: list[dict] = field(default_factory=list)  # links to the ships and lines the text names
     embed_tokens: int = 0
     embed_ms: int = 0
     search_ms: int = 0
@@ -88,11 +94,47 @@ fused AS (
     FROM (SELECT * FROM by_meaning UNION ALL SELECT * FROM by_words) ranked
     GROUP BY id
 )
-SELECT c.id, c.title, c.text, c.source_url AS url,
+SELECT c.id, c.title, c.text, c.source_url AS url, c.kind, c.metadata ->> 'ship_name' AS ship_name,
+       l.name AS line_name, l.website AS line_url,
        coalesce(1 - (c.embedding <=> %(vector)s::vector), 0) AS similarity, f.score
 FROM fused f JOIN chunks c USING (id)
+LEFT JOIN cruise_lines l ON l.code = c.line_code
 ORDER BY f.score DESC, similarity DESC
 """
+
+
+NAMES_SQL = """
+SELECT 'ship' AS kind, name, website AS url FROM ships WHERE website IS NOT NULL
+UNION ALL
+SELECT 'line', name, website FROM cruise_lines WHERE website IS NOT NULL
+"""
+# What visitors call a line besides its full name: "Carnival", "Norwegian", "NCL".
+LINE_SUFFIX = re.compile(r"\s+(Cruise Line|Cruises|Line)$", re.IGNORECASE)
+LINE_NICKNAMES = {"Norwegian Cruise Line": ["NCL"]}
+# Ships named like a city or a festival count only when the text also says
+# "ship" or names their line: "things to do in Rotterdam" is about the port.
+ALSO_PLACES = {"Rotterdam": r"ship|Holland America|HAL", "Mardi Gras": r"ship|Carnival"}
+
+
+class Names:
+    """Finds the ships and cruise lines a question names, by whole words, so the
+    answer can link their pages even when search finds nothing to cite."""
+
+    def __init__(self, rows: list[dict]):
+        self.patterns = []
+        for row in sorted(rows, key=lambda r: r["kind"] != "ship"):  # ships first
+            names = [row["name"]]
+            if row["kind"] == "line":
+                names += [LINE_SUFFIX.sub("", row["name"]), *LINE_NICKNAMES.get(row["name"], [])]
+            words = "|".join(re.escape(n) for n in dict.fromkeys(names))
+            also = ALSO_PLACES.get(row["name"]) if row["kind"] == "ship" else None
+            self.patterns.append((re.compile(rf"\b(?:{words})\b", re.IGNORECASE),
+                                  re.compile(rf"\b(?:{also})", re.IGNORECASE) if also else None,
+                                  {"kind": row["kind"], "name": row["name"], "url": row["url"]}))
+
+    def find(self, text: str) -> list[dict]:
+        return [link for pattern, also, link in self.patterns
+                if pattern.search(text) and (also is None or also.search(text))]
 
 
 class PostgresSearch:
@@ -100,6 +142,7 @@ class PostgresSearch:
                  min_similarity: float):
         self.pool, self.embed = pool, embed
         self.mode, self.candidates, self.top_k, self.min_similarity = mode, candidates, top_k, min_similarity
+        self.names: Names | None = None  # loaded once: ships and lines change only with `make load`
 
     async def find(self, text: str) -> Found:
         found = Found()
@@ -120,6 +163,9 @@ class PostgresSearch:
                     "use_vector": self.mode in ("vector", "hybrid"), "use_keyword": self.mode in ("keyword", "hybrid"),
                 })
             rows = await cur.fetchall()
+            if self.names is None:
+                await cur.execute(NAMES_SQL)
+                self.names = Names(await cur.fetchall())
         found.search_ms = round((time.monotonic() - started) * 1000)
 
         if rows:
@@ -127,7 +173,9 @@ class PostgresSearch:
         # The cutoff always uses meaning, in every mode: keyword matches on
         # common words ("hi", "help") would otherwise reach Claude.
         kept = [r for r in rows if r["similarity"] >= self.min_similarity][: self.top_k]
-        found.chunks = [Chunk(r["id"], r["title"], r["text"], r["url"], round(r["similarity"], 3)) for r in kept]
+        found.chunks = [Chunk(r["id"], r["title"], r["text"], r["url"], round(r["similarity"], 3),
+                              r["kind"], r["ship_name"], r["line_name"], r["line_url"]) for r in kept]
+        found.named = self.names.find(text)
         return found
 
 

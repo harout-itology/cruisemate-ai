@@ -34,10 +34,11 @@ systemDark.addEventListener("change", applyTheme);
    and expects a text/event-stream reply:
      data: {"text": "Hello "}                     one per chunk
      event: done   data: {"answer_id": "...",     end of answer, all fields optional
-                          "sources": [{"n": 2, "title": "...", "detail": "page 4", "url": "..."}],
+                          "links": [{"kind": "line" | "ship", "name": "...", "url": "..."}],
                           "images":  [{"url": "...", "caption": "..."}]}
      event: error  data: {"message": "..."}
-   A source's n is the number the answer cites it by, as [2].
+   The answer cites its passages as [2]; the page hides those numbers and shows
+   the links (a cruise line's website or a ship's page) under the answer.
    A refusal (429, 422, 503...) may carry {"message": "..."}, which is shown as is.
    Thumbs go to POST /api/feedback  { "answer_id": "...", "rating": "up" | "down" }
    ========================================================================== */
@@ -188,10 +189,14 @@ function tidyPartial(source) {
   if ((line.match(/\*\*/g) ?? []).length % 2) line = line.endsWith("**") ? line.slice(0, -2) : `${line.trimEnd()}**`;
   return source.slice(0, start) + line;
 }
+/** The answer without its source numbers ([2], [1, 3]), including a half-streamed one at the end. */
+const hideCitations = (text) => text.replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, "").replace(/ ?\[[\d,\s]*$/, "");
+
 /** Re-renders only the blocks that changed, so images and finished text stay put. */
 function makeRenderer(target) {
   let drawn = [];
   return (source, finished) => {
+    source = hideCitations(source);
     const next = blocks(finished ? source : tidyPartial(source));
     const keys = next.map((b) => b.kind + b.lines.join("\n"));
     let same = 0;
@@ -239,7 +244,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const emma = makeEmma();
   let request = null; // AbortController while an answer is in progress
-  let turns = conversation.load(); // [{ question, answer, answer_id, sources?, rating? }] of this chat, oldest first
+  let turns = conversation.load(); // [{ question, answer, answer_id, links?, rating? }] of this chat, oldest first
 
   /* Asking */
   async function ask(question) {
@@ -281,7 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
     status.textContent = problem ? problem : stopped ? "Stopped." : `Emma says: ${entry.text()}`;
 
     if (!failure && !stopped) {
-      turns.push({ question, answer, answer_id: final.answer_id, sources: final.sources });
+      turns.push({ question, answer, answer_id: final.answer_id, links: final.links });
       conversation.save(turns);
     }
     request = null;
@@ -307,9 +312,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!turns.length) return;
     $("answers").hidden = false;
     document.body.classList.add("has-chat");
-    for (const { question, answer, answer_id, sources, rating } of turns) {
+    for (const { question, answer, answer_id, links, rating } of turns) {
       const entry = makeEntry(question);
-      entry.finish(answer, { stopped: false, final: { answer_id, sources, rating }, problem: null });
+      entry.finish(answer, { stopped: false, final: { answer_id, links, rating }, problem: null });
       log.prepend(entry.node);
     }
   }
@@ -344,7 +349,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const src = safeUrl(url);
           if (src) body.append(el("figure", {}, el("img", { src: src.href, alt: caption }), el("figcaption", { className: "note" }, caption)));
         }
-        if (final.sources?.length) body.append(sourceList(final.sources));
+        if (final.links?.length) body.append(linkList(final.links));
         if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating));
         if (problem) {
           const again = el("button", { type: "button", className: "retry" }, "Try again");
@@ -355,14 +360,16 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   }
 
-  function sourceList(sources) {
+  /** "More: Icon of the Seas page ↗ · Royal Caribbean website ↗" */
+  function linkList(links) {
     const list = el("ul");
-    for (const { n, title, detail, url } of sources) {
+    for (const { kind, name, url } of links) {
       const href = url && safeUrl(url);
-      const name = href ? el("a", { href: href.href, target: "_blank", rel: "noopener noreferrer" }, title) : title;
-      list.append(el("li", {}, Number.isInteger(n) ? `[${n}] ` : "", name, detail ? `, ${detail}` : ""));
+      if (!href || !name) continue;
+      const label = kind === "ship" ? `${name} page` : `${name} website`;
+      list.append(el("li", {}, el("a", { href: href.href, target: "_blank", rel: "noopener noreferrer" }, label, " ↗")));
     }
-    return el("div", { className: "sources" }, sources.length > 1 ? "Sources: " : "Source: ", list);
+    return el("div", { className: "sources" }, "More: ", list);
   }
 
   const thanks = (rating) => (rating === "up" ? "Thanks, glad it helped." : "Thanks, I'll use that to improve.");
