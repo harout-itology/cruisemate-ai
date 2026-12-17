@@ -30,12 +30,16 @@ Browser ◄── the answer, word by word, then its sources ──┘
 
 ## Run it
 
-You need Docker, `make` and [uv](https://docs.astral.sh/uv/). `make install` creates `.env` from `.env.example` the first time; fill it in. On a laptop, the database is reached through an SSH tunnel:
+You need Docker, `make` and [uv](https://docs.astral.sh/uv/). `make install` creates `.env` from `.env.example` the first time; fill it in.
+
+Locally, the private database is reached through an SSH tunnel, so start it first:
 
 ```sh
-make tunnel     # in its own terminal; keep it running
+make tunnel     # local only: in its own terminal; keep it running
 make install
 ```
+
+On the server, skip `make tunnel` and run only `make install`.
 
 Then open http://localhost. After editing files in `web/`, just refresh the browser.
 
@@ -45,7 +49,7 @@ Then open http://localhost. After editing files in `web/`, just refresh the brow
 | `make restart` | Applies changes to code, `.env` or `api/limits.yaml` |
 | `make stop` | Stops the site |
 | `make logs` | Follows the API's logs: one line per answer with tokens, cost and timings |
-| `make tunnel` | Laptop only: keeps the SSH tunnel to the database open |
+| `make tunnel` | Local only: keeps the SSH tunnel to the database open; needed by the site, `make migrate` and `make load` |
 | `make test` | Runs all the tests |
 | `make migrate` | Creates any missing tables |
 | `make chunk` | Downloads the sources from S3 and splits them into chunks |
@@ -67,7 +71,7 @@ After the sources change: `make chunk embed load`. Each step only redoes what ch
 
 ## Database
 
-Postgres with pgvector on RDS, private. From a laptop, `make migrate` and `make load` open the SSH tunnel themselves.
+Postgres with pgvector on RDS, private. Locally, everything that uses the database (the site, `make migrate`, `make load`) goes through `make tunnel`, so keep it running. The server reaches the database directly and never uses the tunnel.
 
 Migrations are SQL files in `db/migrations/`, run in name order. To change the schema, add a new file (such as `0005_add_x.sql`); never edit one that already ran.
 
@@ -78,7 +82,7 @@ Migrations are SQL files in `db/migrations/`, run in name order. To change the s
 | Setting | What it is |
 |---|---|
 | `SITE_URL`, `SITE_ADDRESS`, `WWW_ADDRESS` | The site's address. Keep the localhost defaults on a laptop |
-| `DATABASE_URL` | The database. On a laptop also set `API_DATABASE_URL` and the `SSH_TUNNEL_*` settings |
+| `DATABASE_URL` | The database. Locally, also set `API_DATABASE_URL` and the `SSH_TUNNEL_*` settings |
 | `AWS_REGION`, `AWS_DIR` | Bedrock region. `AWS_DIR` is laptop only; the server uses its IAM role |
 | `CHAT_MODEL`, `CHAT_PRICE_INPUT`, `CHAT_PRICE_OUTPUT` | The Claude model and its prices per million tokens. Change them together |
 | `IP_HASH_SECRET` | Secret for hashing IPs: `openssl rand -hex 32`. Keep it unchanged |
@@ -88,7 +92,7 @@ Migrations are SQL files in `db/migrations/`, run in name order. To change the s
 
 - Caddy serves https://cruisemate.am and renews its certificates on its own. DNS for `cruisemate.am` and `www.cruisemate.am` must point to the server, with ports 80 and 443 open.
 - The server's IAM role must allow `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` for Claude and Titan Text Embeddings V2, with the instance metadata hop limit set to 2.
-- `DATABASE_URL` points at the database directly; leave `SSH_TUNNEL_SERVER` empty.
+- `DATABASE_URL` points at the database directly. Don't run `make tunnel`, and leave `API_DATABASE_URL` and the `SSH_TUNNEL_*` settings empty.
 
 ## Tests
 
