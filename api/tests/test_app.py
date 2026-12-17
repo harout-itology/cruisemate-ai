@@ -246,7 +246,7 @@ def test_follow_ups_search_with_the_previous_question():
 
 
 async def test_sends_the_found_passages_and_links_only_the_cited_ones():
-    model = FakeModel(pieces=("Deck 10 has a pool ", "[2]."))
+    model = FakeModel(pieces=("On Royal Caribbean, deck 10 has a pool ", "[2]."))
     search = FakeSearch(CHUNKS)
     history = [{"question": "Tell me about Icon of the Seas", "answer": "It is big."}]
     async with client(model=model, search=search) as c:
@@ -261,7 +261,8 @@ def test_links_give_the_ship_page_or_the_line_website_once_each():
     general = Chunk("g", "Packing tips", "Pack light.", None, 0.7)
     other = Chunk("c", "Royal Caribbean FAQ: Drinks", "...", "https://example.com/faq", 0.6,
                   "faq", None, "Royal Caribbean", "https://example.com")
-    assert links([*CHUNKS, general, other], [1, 2, 3, 4]) == [
+    answer = "Icon of the Seas [1] is a Royal Caribbean ship [2][4]. Pack light [3]."
+    assert links([*CHUNKS, general, other], [1, 2, 3, 4], answer=answer) == [
         {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"},
         {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]
     assert links([general], [1]) == []
@@ -294,9 +295,17 @@ def test_a_named_ship_brings_its_cruise_line_along():
 
 
 def test_a_cited_deck_plan_links_the_ship_and_its_line():
-    assert links(CHUNKS, [1]) == [
+    assert links(CHUNKS, [1], answer="Deck 10 of Icon of the Seas has a pool [1].") == [
         {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/icon"},
         {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}]
+
+
+def test_a_general_answer_gets_no_link_from_the_line_it_borrowed_from():
+    hal = Chunk("h", "Holland America Line FAQ: Ship sizes", "...", "https://example.com/faq", 0.7,
+                "faq", None, "Holland America Line", "https://hal.example")
+    assert links([hal], [1], answer="Cruise ships range from small to large [1].") == []
+    assert links([hal], [1], answer="Holland America has mid-size ships [1].") == [
+        {"kind": "line", "name": "Holland America Line", "url": "https://hal.example"}]
 
 
 def test_a_ship_named_like_a_city_needs_the_word_ship():
