@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 # Run one target at a time, in the order given: `make chunk embed load` relies on it.
 .NOTPARALLEL:
-.PHONY: help install restart stop logs tunnel chunk embed load test migrate migrate-status migrate-rollback
+.PHONY: help install restart stop logs tunnel chunk embed load test migrate
 
 help: ## Show the available commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -41,12 +41,6 @@ load: ## Put the tables, chunks and vectors in the database (only what changed)
 
 migrate: ## Create the database and any missing tables
 	cd ingest && uv run cruisemate-migrate up
-
-migrate-status: ## Show which migrations ran and which are pending
-	cd ingest && uv run cruisemate-migrate status
-
-migrate-rollback: ## Undo the last batch of migrations
-	cd ingest && uv run cruisemate-migrate rollback
 
 test: ## Run the ingest and API tests
 	cd ingest && uv run pytest -q

@@ -178,10 +178,8 @@ The chatbot's Postgres runs on RDS and is private, so from a laptop you reach it
 |---|---|
 | `make migrate` | Creates the database if needed, then runs every migration that has not run yet |
 | `make load` | Makes the database match `data/processed/`: the tables, the chunks and their vectors. Run `make chunk` and `make embed` first (see [Data pipeline](#data-pipeline-the-order-to-run-the-commands)) |
-| `make migrate-status` | Lists each migration as ran or pending |
-| `make migrate-rollback` | Undoes the last batch |
 
-Migrations are plain SQL files in `db/migrations/`, run in name order. Each has a `-- migrate:up` part and a `-- migrate:down` part, and runs in one transaction. The `schema_migrations` table records which ran. To change the schema, add a new file such as `0005_add_x.sql`. Don't edit one that already ran: `make migrate-status` flags it as changed.
+Migrations are plain SQL files in `db/migrations/`, run in name order. Each has a `-- migrate:up` part and a `-- migrate:down` part, and runs in one transaction. The `schema_migrations` table records which ran. To change the schema, add a new file such as `0005_add_x.sql`. Don't edit one that already ran: `cd ingest && uv run cruisemate-migrate status` flags it as changed.
 
 ### Loading the data
 
