@@ -93,8 +93,23 @@ button { cursor: pointer; }
   padding-left: 1rem; border-left: 1px solid var(--line);
   color: var(--muted); font-size: 1rem;
 }
-.sound {
+.lang {
   margin-left: auto;
+  min-width: 2.75rem; height: 2.75rem; padding: 0 1rem;
+  border: 1px solid var(--control-line); border-radius: 99px;
+  background: none; font-weight: 600; white-space: nowrap;
+  transition: background-color .2s;
+}
+.lang:hover { background: var(--tint); }
+select.lang { /* a menu once there are more than two languages, with a drawn arrow */
+  appearance: none; padding: 0 2.1rem 0 1rem; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+  background: var(--bg) no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 1.15rem) 55%, calc(100% - .85rem) 55%;
+  background-size: .3rem .3rem;
+}
+.lang .short { display: none; }
+.sound {
   display: flex; align-items: center; justify-content: center; gap: .5rem;
   min-width: 2.75rem; height: 2.75rem; padding: 0 1rem 0 .8rem;
   border: 1px solid var(--control-line); border-radius: 99px;
@@ -104,7 +119,6 @@ button { cursor: pointer; }
 .sound:hover { background: var(--tint); }
 .sound[aria-checked="true"] { background: var(--link); border-color: var(--link); color: var(--bg); }
 .sound svg { flex: none; width: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sound[hidden] + .theme { margin-left: auto; }
 .i-waves, .sound[aria-checked="true"] .i-mute { display: none; }
 .sound[aria-checked="true"] .i-waves { display: block; }
 .theme {
@@ -399,6 +413,9 @@ body { --look-x: 0px; --look-y: 0px; }
   .top { gap: .5rem; }
   .sound { padding: 0; width: 2.75rem; }
   .sound > span { display: none; }
+  .lang { padding: 0 .6rem; }
+  .lang .long { display: none; }
+  .lang .short { display: inline; }
   .top .brand { display: flex; flex-direction: column; }
   .logo { height: 2.3rem; }
   .submit { min-width: 3.1rem; padding: 0 1rem; }

@@ -42,6 +42,7 @@ load: ## Put the tables, chunks and vectors in the database (only what changed)
 migrate: ## Create the database and any missing tables
 	cd ingest && uv run cruisemate-migrate up
 
-test: ## Run the ingest and API tests
+test: ## Run the ingest, API and page tests
 	cd ingest && uv run pytest -q
 	cd api && uv run pytest -q
+	node --test web/i18n.test.mjs

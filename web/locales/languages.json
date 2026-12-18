@@ -1,0 +1,9 @@
+{
+  "default": "en",
+  "languages": {
+    "en": { "name": "English", "short": "EN", "html": "en-US", "script": "Latin" },
+    "ru": { "name": "Русский", "short": "RU", "html": "ru", "script": "Cyrillic" }
+  },
+  "keepAsIs": ["CruiseMate AI", "CruiseMate", "Harout", "Shift", "Enter"],
+  "sameInEveryLanguage": ["ask.hint"]
+}

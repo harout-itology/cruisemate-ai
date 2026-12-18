@@ -18,7 +18,7 @@ const conversation = {
 function applyTheme() {
   root.dataset.theme = store.get() ?? (systemDark.matches ? "dark" : "light");
   document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#071720" : "#f2f8f8";
-  document.getElementById("theme")?.setAttribute("aria-label", `Switch to ${root.dataset.theme === "dark" ? "light" : "dark"} mode`);
+  document.getElementById("theme")?.setAttribute("aria-label", t(root.dataset.theme === "dark" ? "theme.toLight" : "theme.toDark"));
 }
 applyTheme();
 systemDark.addEventListener("change", applyTheme);
@@ -52,11 +52,7 @@ const CHAT_MAX_TURNS = 50;  // after this many questions, the next one starts a 
 
 /** An error whose message is written for visitors and safe to show. */
 class VisibleError extends Error {}
-const REFUSALS = {
-  422: "Please shorten your question.",
-  429: "Too many questions. Try again in a minute.",
-  503: "Busy right now. Try again shortly.",
-};
+const REFUSED = { 422: "refused.422", 429: "refused.429", 503: "refused.503" };
 
 async function sendFeedback(answerId, rating) {
   const response = await fetch(FEEDBACK_URL, {
@@ -76,7 +72,7 @@ async function* chatSSE({ question, history }, signal) {
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
-    const message = typeof detail?.message === "string" ? detail.message : REFUSALS[response.status];
+    const message = typeof detail?.message === "string" ? detail.message : REFUSED[response.status] && t(REFUSED[response.status]);
     throw message ? new VisibleError(message) : new Error(`Chat request failed (${response.status})`);
   }
 
@@ -223,10 +219,12 @@ function shapeMouth(scope, open) {
 }
 
 /* ---------- Page ---------- */
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  await i18n.ready.catch((error) => console.error("i18n: could not load the texts", error));
   const $ = (id) => document.getElementById(id);
   const form = $("ask"), input = $("question"), submit = $("submit"), log = $("log"), status = $("status");
 
+  i18n.apply(); // first, so the page shows its language as early as possible
   applyTheme(); // again, now that the button exists
   $("theme").addEventListener("click", () => {
     store.set(root.dataset.theme === "dark" ? "light" : "dark");
@@ -251,7 +249,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /* Asking */
   async function ask(question) {
-    if (turns.length >= CHAT_MAX_TURNS) newChat(`That was ${CHAT_MAX_TURNS} questions, so this one starts a new chat.`);
+    if (turns.length >= CHAT_MAX_TURNS) newChat(t("chat.full", { n: CHAT_MAX_TURNS }));
     const controller = request = new AbortController();
     setBusy(true);
     $("answers").hidden = false;
@@ -262,8 +260,8 @@ document.addEventListener("DOMContentLoaded", () => {
     log.prepend(entry.node); // newest first, right under the question box
     sound.fx("send");
     emma.set("searching");
-    emma.say("Let me look that up…");
-    status.textContent = "Emma is looking for an answer.";
+    emma.say(t("chat.looking"));
+    status.textContent = t("chat.lookingStatus");
 
     let answer = "";
     let final = {};
@@ -284,9 +282,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const stopped = controller.signal.aborted;
-    const problem = failure && (failure instanceof VisibleError ? failure.message : "Sorry, I could not finish that answer.");
+    const problem = failure && (failure instanceof VisibleError ? failure.message : t("chat.failed"));
     entry.finish(answer, { stopped, final, problem, retry: () => { entry.node.remove(); ask(question); } });
-    status.textContent = problem ? problem : stopped ? "Stopped." : `Emma says: ${entry.text()}`;
+    status.textContent = problem ? problem : stopped ? t("chat.stopped") : t("chat.says", { text: entry.text() });
 
     if (!failure && !stopped) {
       turns.push({ question, answer, answer_id: final.answer_id, links: final.links, choices: final.choices });
@@ -297,7 +295,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (failure) emma.set("sorry", 2600);
     else if (stopped) { sound.fx("stop"); emma.set("idle"); }
     else emma.set("delight", 1500);
-    emma.say(failure ? "Sorry about that." : "", 2600);
+    emma.say(failure ? t("chat.sorry") : "", 2600);
   }
 
   /** Forget this chat: the answers on the page and what is sent with the next question. */
@@ -324,14 +322,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function setBusy(busy) {
     form.classList.toggle("busy", busy);
-    submit.querySelector("span").textContent = busy ? "Stop" : "Submit";
+    submit.querySelector("span").textContent = t(busy ? "ask.stop" : "ask.submit");
   }
 
   function makeEntry(question) {
     const face = emma.face();
     const body = el("div", { className: "md" });
     const waiting = el("div", { className: "waiting" });
-    waiting.innerHTML = '<svg viewBox="0 0 60 20" aria-hidden="true"><path d="M-10 10q5-7 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0"/></svg><span>Checking the guides…</span>';
+    waiting.innerHTML = '<svg viewBox="0 0 60 20" aria-hidden="true"><path d="M-10 10q5-7 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0"/></svg><span></span>';
+    waiting.querySelector("span").textContent = t("chat.checking");
     body.append(waiting);
     const article = el("article", {}, el("h3", {}, question), el("div", { className: "reply" }, face, body));
     article.setAttribute("aria-busy", "true");
@@ -347,7 +346,7 @@ document.addEventListener("DOMContentLoaded", () => {
         node.dataset.emma = "idle";
         article.setAttribute("aria-busy", "false");
         if (answer) draw(answer, true);
-        if (stopped) body.append(el("p", { className: "note" }, "You stopped this answer."));
+        if (stopped) body.append(el("p", { className: "note" }, t("chat.stoppedNote")));
         for (const { url, caption = "" } of final.images ?? []) {
           const src = safeUrl(url);
           if (src) body.append(el("figure", {}, el("img", { src: src.href, alt: caption }), el("figcaption", { className: "note" }, caption)));
@@ -356,7 +355,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (final.choices?.options?.length) body.append(choiceList(final.choices));
         if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating));
         if (problem) {
-          const again = el("button", { type: "button", className: "retry" }, "Try again");
+          const again = el("button", { type: "button", className: "retry" }, t("chat.retry"));
           again.addEventListener("click", () => { if (!request) retry(); });
           body.append(el("p", { className: "error-text" }, problem), again);
         }
@@ -370,10 +369,10 @@ document.addEventListener("DOMContentLoaded", () => {
     for (const { kind, name, url } of links) {
       const href = url && safeUrl(url);
       if (!href || !name) continue;
-      const label = kind === "ship" ? `${name} page` : `${name} website`;
+      const label = t(kind === "ship" ? "links.ship" : "links.line", { name });
       list.append(el("li", {}, el("a", { href: href.href, target: "_blank", rel: "noopener noreferrer" }, label, " ↗")));
     }
-    return el("div", { className: "sources" }, "More: ", list);
+    return el("div", { className: "sources" }, t("links.more"), list);
   }
 
   /** "Choose a cruise line for a more accurate answer:" and a button for each. */
@@ -388,13 +387,13 @@ document.addEventListener("DOMContentLoaded", () => {
     return el("div", { className: "choices" }, el("p", {}, prompt), list);
   }
 
-  const thanks = (rating) => (rating === "up" ? "Thanks, glad it helped." : "Thanks, I'll use that to improve.");
+  const thanks = (rating) => t(rating === "up" ? "feedback.thanksUp" : "feedback.thanksDown");
 
   /** Thumbs for one answer. saved: the rating given before a reload, if any. */
   function feedbackRow(answerId, saved) {
-    const label = el("span", {}, saved ? thanks(saved) : "Was this helpful?");
+    const label = el("span", {}, saved ? thanks(saved) : t("feedback.ask"));
     const row = el("div", { className: "feedback" }, label);
-    for (const [rating, name] of [["up", "Yes, helpful"], ["down", "No, not helpful"]]) {
+    for (const [rating, name] of [["up", t("feedback.up")], ["down", t("feedback.down")]]) {
       const button = el("button", { type: "button", className: rating });
       button.setAttribute("aria-label", name);
       button.setAttribute("aria-pressed", String(rating === saved));
@@ -409,7 +408,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (turn) { turn.rating = rating; conversation.save(turns); } // keep it across reloads
           if (rating === "up" && !request) emma.set("delight", 1500);
         } catch {
-          label.textContent = "That did not go through. Please try again.";
+          label.textContent = t("feedback.failed");
         }
         status.textContent = label.textContent;
       });
@@ -427,8 +426,8 @@ document.addEventListener("DOMContentLoaded", () => {
       void form.offsetWidth; // restart the animation
       form.classList.add("nudge");
       sound.fx("nudge");
-      emma.say("Type a question first.", 2200);
-      status.textContent = "Type a question first.";
+      emma.say(t("chat.empty"), 2200);
+      status.textContent = t("chat.empty");
       return input.focus();
     }
     input.value = "";
@@ -440,9 +439,49 @@ document.addEventListener("DOMContentLoaded", () => {
   $("new-chat").addEventListener("click", () => {
     if (request) request.abort();
     sound.fx("tap");
-    newChat("Started a new chat.");
+    newChat(t("chat.newStarted"));
     input.focus();
   });
+  /* Language: with two, a button offering the other one ("Русский"); with more, a menu. */
+  const codes = Object.keys(i18n.languages);
+  let switcher = $("lang");
+  if (codes.length > 2) {
+    const menu = el("select", { className: "lang", id: "lang" });
+    for (const code of codes) menu.append(el("option", { value: code, lang: i18n.languages[code].html }, i18n.languages[code].name));
+    switcher.replaceWith(menu);
+    switcher = menu;
+    switcher.addEventListener("change", () => switchTo(switcher.value));
+  } else {
+    switcher.addEventListener("click", () => switchTo(codes.find((code) => code !== i18n.lang)));
+  }
+  switcher.hidden = codes.length < 2;
+  showLanguage();
+
+  async function switchTo(code) {
+    if (request) { showLanguage(); return; } // an answer is arriving in the current language
+    sound.fx("tap");
+    await i18n.set(code);
+    showLanguage();
+    log.replaceChildren();
+    restore(); // the answers' buttons and notes, in the new language
+  }
+  /** The page's texts in its language, and the switcher showing it. */
+  function showLanguage() {
+    i18n.apply();
+    if (switcher.tagName === "SELECT") {
+      switcher.value = i18n.lang;
+      switcher.setAttribute("aria-label", t("lang.menu"));
+    } else {
+      const other = i18n.languages[codes.find((code) => code !== i18n.lang)];
+      if (other) {
+        switcher.replaceChildren(el("span", { className: "long" }, other.name), el("span", { className: "short" }, other.short));
+        switcher.lang = other.html;
+      }
+    }
+    setBusy(Boolean(request));
+    applyTheme();
+  }
+
   restore();
   input.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -492,7 +531,6 @@ document.addEventListener("DOMContentLoaded", () => {
   function makeEmma() {
     const button = $("emma"), bubble = $("bubble"), full = $("full-emma"), body = document.body;
     const nodder = $("emma-hero").querySelector(".emma-nod");
-    const quips = ["Hi, I'm Emma. Ask me anything.", "Ask me in English or Russian.", "Midship cabins sway the least.", "Aft is the back. Forward is the front.", "Pack a swimsuit in your carry-on.", "Port is left. Both have four letters."];
     let state = "idle", backToIdle, hideBubble, closeMouth, quip = 0;
     const REST = 0, SMILE = 0.42;
     let mouth = REST, mouthGoal = REST, mouthFrame = 0;
@@ -570,6 +608,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const greet = () => {
       if (request) return;
       api.set("delight", 2600);
+      const quips = t("emma.quips");
       api.say(quips[quip++ % quips.length], 2600);
     };
     button.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") greet(); });
