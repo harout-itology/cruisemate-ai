@@ -35,7 +35,7 @@ class Chunk:
     text: str
     url: str | None
     similarity: float  # cosine similarity of meaning, 0 to 1
-    kind: str = ""                # faq, deck_plan, ship or cruise_line
+    kind: str = ""                # faq, deck_plan, ship, cruise_line, about or policy
     ship_name: str | None = None  # ship and deck_plan passages
     line_name: str | None = None
     line_url: str | None = None   # the cruise line's home page
@@ -45,8 +45,8 @@ class Chunk:
 class Found:
     chunks: list[Chunk] = field(default_factory=list)
     best_similarity: float | None = None  # of all candidates, kept or not: shows how close the data came
-    named: list[dict] = field(default_factory=list)  # links to the ships and lines the text names
-    # Lines or ships to offer the visitor for a more accurate answer: {"kind", "names"}
+    named: list[dict] = field(default_factory=list)  # official pages to link, for booking and sailing questions only
+    # Lines or ships to offer the visitor under the answer: {"kind", "names"}
     choices: dict | None = None
     embed_tokens: int = 0
     embed_ms: int = 0
@@ -117,10 +117,21 @@ SELECT 'line', name, website, NULL, NULL, 0 FROM cruise_lines WHERE website IS N
 ORDER BY kind, passages DESC, name
 """
 MAX_CHOICES = 6
-# Words that ask about a line without saying what about: "tell me about", "what is".
-JUST_ASKING = set("""tell me us about what what's whats who is are was the a an info information on
-of do does you know describe give overview more explain please can could i want to like hear
-learn cruise cruises line lines company""".split())
+# Questions about decks or cabins are answered directly, with nothing to choose from.
+DECKS_AND_CABINS = re.compile(r"\b(decks?|cabins?|staterooms?|suites?|balcon(y|ies))\b", re.IGNORECASE)
+# A specific sailing: a word for a trip together with a date.
+_TRIP = re.compile(r"\b(sail(s|ing|ings)?|cruises?|voyages?|itinerar(y|ies)|depart(s|ing|ure|ures)?|leav(es|ing))\b", re.IGNORECASE)
+_MONTH = r"(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)"
+_DATE = re.compile(rf"\b({_MONTH}\.? \d{{1,4}}|\d{{1,2}}(st|nd|rd|th)?( of)? {_MONTH}|\d{{1,4}}[/.-]\d{{1,2}}[/.-]\d{{1,4}})\b", re.IGNORECASE)
+# The only questions whose answer carries a link to the official website.
+BOOKING = re.compile(r"\b(book|booking|bookings|reserve|reservations?|prices?|fares?|availability|available sailings?)\b|how much (is|are|does|do|for)\b.*\bcruises?\b", re.IGNORECASE)
+# "Thanks!" after a question about Carnival is not another question about Carnival.
+SMALL_TALK = set("thank thanks you so much very a lot ok okay great good nice cool perfect hi hello hey bye goodbye".split())
+# Lines CruiseMate does not cover. A question naming one is offered the lines it does.
+OTHER_LINES = re.compile(
+    r"\b(MSC|Disney Cruises?|Cunard|Virgin Voyages|Costa (Cruises?|Crociere)|P&O|Viking (Cruises?|Ocean|River)|"
+    r"Silversea|Seabourn|Regent Seven Seas|Oceania Cruises?|Azamara|Windstar|Explora Journeys|AIDA|TUI Cruises|"
+    r"Marella|Fred\.? Olsen|Hurtigruten|Ponant|Star Clippers|Margaritaville at Sea|Crystal Cruises?|Celestyal)\b", re.IGNORECASE)
 # What visitors call a line besides its full name: "Carnival", "Norwegian", "NCL".
 LINE_SUFFIX = re.compile(r"\s+(Cruise Line|Cruises|Line)$", re.IGNORECASE)
 LINE_NICKNAMES = {"Norwegian Cruise Line": ["NCL"]}
@@ -159,26 +170,37 @@ class Names:
                 out += [link, line] if line else [link]
         return out
 
-
-    def choices(self, text: str, named: list[dict]) -> dict | None:
-        """What to offer for a more accurate answer: a question that names no line
-        gets the cruise lines, one about nothing but a line ("Tell me about
-        Carnival") gets that line's ships, and any other gets nothing: "Does
-        Carnival allow alcohol?" is answered for the whole line."""
+    def choices(self, text: str, on_topic: bool) -> dict | None:
+        """What to offer under the answer: the cruise lines for a general question or
+        one about a line CruiseMate doesn't cover, a line's ships for a question about
+        that line, and nothing for a ship, decks, cabins or a specific sailing.
+        `text` may start with the previous question: it counts only when the latest
+        one names nothing. `on_topic`: search found passages, so it is not a "hi"."""
+        latest = text.strip().rsplit("\n", 1)[-1]
+        if all(w in SMALL_TALK for w in re.findall(r"[a-z']+", latest.lower())):
+            return None
+        about = latest if self.find(latest) or OTHER_LINES.search(latest) else text
+        named = self.find(about)
         if any(n["kind"] == "ship" for n in named):
             return None
         line = next((n["name"] for n in named if n["kind"] == "line"), None)
-        if line and not self.only_a_name(text.splitlines()[-1] if text.strip() else text):
+        other = not line and OTHER_LINES.search(about)
+        if not other and (DECKS_AND_CABINS.search(latest) or specific_sailing(latest)):
+            return None
+        if not (line or other or on_topic):
             return None
         names = self.ships.get(line, []) if line else self.lines
         return {"kind": "ship" if line else "line", "names": names[:MAX_CHOICES]} if names else None
 
 
-    def only_a_name(self, question: str) -> bool:
-        """Whether the question asks about nothing but the lines or ships it names."""
-        for pattern, _, _, _ in self.patterns:
-            question = pattern.sub(" ", question)
-        return all(w in JUST_ASKING for w in re.findall(r"[a-z']+", question.lower()))
+def specific_sailing(question: str) -> bool:
+    return bool(_TRIP.search(question) and _DATE.search(question))
+
+
+def needs_link(text: str) -> bool:
+    """Only a question about booking or a specific sailing links the official website."""
+    latest = text.strip().rsplit("\n", 1)[-1]
+    return specific_sailing(latest) or bool(BOOKING.search(latest))
 
 
 def line_link(name: str | None, url: str | None) -> dict | None:
@@ -223,10 +245,8 @@ class PostgresSearch:
         kept = [r for r in rows if r["similarity"] >= self.min_similarity][: self.top_k]
         found.chunks = [Chunk(r["id"], r["title"], r["text"], r["url"], round(r["similarity"], 3),
                               r["kind"], r["ship_name"], r["line_name"], r["line_url"]) for r in kept]
-        found.named = self.names.find(text)
-        # Only a cruising question that found passages: not "hi" or an off-topic one.
-        if found.chunks:
-            found.choices = self.names.choices(text, found.named)
+        found.named = self.names.find(text) if needs_link(text) else []
+        found.choices = self.names.choices(text, on_topic=bool(found.chunks))
         return found
 
 

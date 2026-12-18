@@ -14,9 +14,11 @@ Browser ◄── the answer, word by word, then its sources ──┘
 ```
 
 - **Search:** the 20 closest chunks by meaning and the 20 best by keywords are merged (Reciprocal Rank Fusion). Only chunks close enough in meaning reach Claude, so "hi" gets no passages.
-- **Answers:** facts come only from the passages, cited as [1], [2]. If nothing answers the question, Emma says she doesn't have that information yet. Greetings and general cruise ideas need no passages. The prompt is `SYSTEM_PROMPT` in `api/cruisemate_api/llm.py`.
+- **Answers:** facts come only from the passages, cited as [1], [2]. If nothing answers the question, Emma says she doesn't have that information yet. Greetings, general cruise ideas and simple harmless questions need no passages; sensitive topics and long or creative off-topic requests are declined. The prompt is `SYSTEM_PROMPT` in `api/cruisemate_api/llm.py`.
+- **Choices:** a general question, or one about a line CruiseMate doesn't cover, offers the 6 cruise lines. A question about one of the 6 offers up to 6 of its ships. Ships, decks, cabins and specific sailings offer nothing.
+- **Links:** only questions about booking or a specific sailing link the official website.
 - **Limits and budget:** per-IP limits and a daily, weekly and monthly budget, all in `api/limits.yaml`. Each answer reserves its maximum cost first, so the budget can't be overrun.
-- **Privacy:** questions, answers and real IPs are never stored. The `chat_answers` table keeps a hashed IP (cleared after 2 days), tokens, cost and the 👍/👎 rating (deleted after 35 days).
+- **Privacy:** questions, answers and real IPs are never stored. The `guests` table has one row per hashed IP and device (type and system) with its country, questions and total cost, deleted 12 months after the last visit; the country comes from a local file, so no IP is sent anywhere. The note for visitors is in the page's footer. The `chat_answers` table keeps a hashed IP (cleared after 2 days), tokens, cost and the 👍/👎 rating (deleted after 35 days).
 
 ## Files
 
@@ -49,6 +51,7 @@ Then open http://localhost. After editing files in `web/`, just refresh the brow
 | `make restart` | Applies changes to code, `.env` or `api/limits.yaml` |
 | `make stop` | Stops the site |
 | `make logs` | Follows the API's logs: one line per answer with tokens, cost and timings |
+| `make geoip` | Gets this month's IP-to-country file (DB-IP Lite); `make install` gets it the first time. Run `make restart` after it |
 | `make tunnel` | Local only: keeps the SSH tunnel to the database open; needed by the site, `make migrate` and `make load` |
 | `make test` | Runs all the tests |
 | `make migrate` | Creates any missing tables |
@@ -58,7 +61,7 @@ Then open http://localhost. After editing files in `web/`, just refresh the brow
 
 ## Loading the guides
 
-The sources (cruise-line FAQ pages, deck-plan PDFs, CSVs) are in a private S3 bucket and are never committed. The first time:
+The sources (cruise-line FAQ pages, about-us and safety guides in Markdown, deck-plan PDFs, CSVs) are in a private S3 bucket and are never committed. The first time:
 
 ```sh
 make chunk                  # download from S3 and split into chunks
@@ -67,13 +70,13 @@ make migrate                # create the tables
 make load                   # put everything in the database
 ```
 
-After the sources change: `make chunk embed load`. Each step only redoes what changed. `make load ARGS="--dry-run"` shows the changes without saving them.
+After the sources change: `make chunk embed load`. Each step only redoes what changed. `make chunk` goes by file name and warns about any file it skips; guides must be named `<LINE>/<name>-about-us.md` or `<LINE>/<name>-safety-security.md`. `make load ARGS="--dry-run"` shows the changes without saving them.
 
 ## Database
 
 Postgres with pgvector on RDS, private. Locally, everything that uses the database (the site, `make migrate`, `make load`) goes through `make tunnel`, so keep it running. The server reaches the database directly and never uses the tunnel.
 
-Migrations are SQL files in `db/migrations/`, run in name order. To change the schema, add a new file (such as `0005_add_x.sql`); never edit one that already ran.
+Migrations are SQL files in `db/migrations/`, run in name order. To change a table, edit its existing file, then delete all the tables, `schema_migrations` included, and run `make migrate` and `make load`. Without deleting them first, `make migrate` skips the edited file because it already ran.
 
 ## Settings in `.env`
 

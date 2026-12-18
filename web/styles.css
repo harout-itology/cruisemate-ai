@@ -319,6 +319,12 @@ select.lang { /* a menu once there are more than two languages, with a drawn arr
 .foot p + p { margin-top: .5rem; }
 .foot .code { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .foot .code:hover { color: var(--text); }
+.privacy { max-width: var(--page); margin: .5rem auto 0; }
+.privacy summary { width: fit-content; margin: 0 auto; padding: .5rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.privacy summary:hover { color: var(--text); }
+.privacy > div { padding-top: .5rem; text-align: left; }
+.privacy h2 { margin: 1rem 0 .25rem; color: var(--text); font-size: 1rem; }
+.privacy a { color: var(--link); }
 
 /* ==========================================================================
    EMMA

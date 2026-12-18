@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 # Run one target at a time, in the order given: `make chunk embed load` relies on it.
 .NOTPARALLEL:
-.PHONY: help install restart stop logs tunnel chunk embed load test migrate
+.PHONY: help install restart stop logs geoip tunnel chunk embed load test migrate
 
 help: ## Show the available commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -9,6 +9,7 @@ help: ## Show the available commands
 install: ## Download what is needed and start the site
 	@docker info >/dev/null 2>&1 || { echo "Docker is not running. Install or open Docker Desktop, then try again."; exit 1; }
 	@[ -f .env ] || cp .env.example .env
+	@[ -f data/geoip/country.mmdb ] || ./api/get-country-file.sh || true
 	docker compose pull --ignore-buildable
 	docker compose up -d --build
 	@echo "Site started: http://localhost"
@@ -23,6 +24,9 @@ stop: ## Stop the site
 
 logs: ## Follow the chat API's logs
 	docker compose logs -f api
+
+geoip: ## Get this month's IP-to-country file, then run `make restart`
+	./api/get-country-file.sh
 
 # Laptop only: the API, `make migrate` and `make load` reach the private
 # database through this, so keep it running while you use the project.

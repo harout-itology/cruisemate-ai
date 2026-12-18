@@ -109,7 +109,7 @@ async def test_offers_the_lines_or_the_best_covered_ships_of_a_line_asked_about(
     line = await search(pool, vector(0.1, 1)).find("Tell me about Royal Caribbean")
     assert line.choices == {"kind": "ship", "names": ["Icon of the Seas", "Wonder of the Seas"]}
     topic = await search(pool, vector(0.1, 1)).find("Is there wifi on Royal Caribbean?")
-    assert topic.choices is None
+    assert topic.choices == line.choices and topic.named == []
     ship = await search(pool, vector(1, 0.1)).find("Deck 10 on Icon of the Seas?")
     assert ship.choices is None
     greeting = await search(pool, vector(0, 0, 0, 1)).find("Hi")

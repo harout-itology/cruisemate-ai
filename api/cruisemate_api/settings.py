@@ -85,6 +85,7 @@ class Env:
     database_url: str
     ip_hash_secret: bytes
     aws_region: str
+    country_file: Path
 
 
 def load_env() -> Env:
@@ -95,4 +96,5 @@ def load_env() -> Env:
         database_url=os.environ["DATABASE_URL"],
         ip_hash_secret=os.environ["IP_HASH_SECRET"].encode(),
         aws_region=os.getenv("AWS_REGION", "us-east-1"),
+        country_file=Path(os.getenv("COUNTRY_FILE", API_DIR.parent / "data" / "geoip" / "country.mmdb")),
     )

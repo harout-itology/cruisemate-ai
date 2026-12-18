@@ -7,6 +7,7 @@ import logging
 from psycopg_pool import AsyncConnectionPool
 
 from .app import create_app
+from .guests import country_lookup
 from .llm import Bedrock
 from .search import PostgresSearch, titan
 from .settings import load_env, load_limits
@@ -47,4 +48,5 @@ async def lifespan(_app):
 search = PostgresSearch(pool, titan(env.aws_region), limits.search_mode, limits.search_candidates,
                         limits.search_top_k, limits.search_min_similarity)
 model = Bedrock(limits.model, env.aws_region, limits.answer_max_tokens, limits.effort)
-app = create_app(limits, store, model, search, env.ip_hash_secret, lifespan=lifespan)
+app = create_app(limits, store, model, search, env.ip_hash_secret, lifespan=lifespan,
+                 country=country_lookup(env.country_file))

@@ -8,8 +8,9 @@ import httpx
 import pytest
 
 from cruisemate_api.app import choices, client_ip, create_app, estimate_tokens, hash_ip
+from cruisemate_api.guests import Guest
 from cruisemate_api.llm import Answer, Turn, Usage, cited, language_ok, links, messages, needs_english, with_sources
-from cruisemate_api.search import Names, Chunk, Found, search_text
+from cruisemate_api.search import Names, Chunk, Found, needs_link, search_text
 from cruisemate_api.settings import load_limits
 from cruisemate_api.store import Refused
 
@@ -24,13 +25,14 @@ class FakeStore:
         self.outcome = outcome
         self.reserved, self.finished, self.ratings = [], [], []
 
-    async def reserve(self, ip_hash, reserve_usd):
-        self.reserved.append((ip_hash, reserve_usd))
+    async def reserve(self, guest, reserve_usd):
+        self.guest = guest
+        self.reserved.append((guest.ip_hash, reserve_usd))
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome or uuid.UUID(int=1)
 
-    async def finish(self, answer_id, status, input_tokens, output_tokens, cost):
+    async def finish(self, answer_id, guest, status, input_tokens, output_tokens, cost):
         self.finished.append((answer_id, status, input_tokens, output_tokens, cost))
 
     async def rate(self, answer_id, rating):
@@ -217,6 +219,15 @@ def test_ip_hash_is_keyed_and_stable():
     assert "1.2.3.4" not in hash_ip("1.2.3.4", b"a")
 
 
+async def test_the_guest_is_saved_with_device_and_country_but_no_address():
+    store = FakeStore()
+    app = create_app(LIMITS, store, FakeModel(), FakeSearch(), b"secret", country={"1.2.3.4": "US"}.get)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        await c.post("/api/chat", json={"question": "Hi?"}, headers={
+            "x-forwarded-for": "1.2.3.4", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140"})
+    assert store.guest == Guest(hash_ip("1.2.3.4", b"secret"), "desktop", "windows", "US")
+
+
 def test_history_becomes_alternating_messages():
     sent = messages("q3", [Turn("q1", "a1")], [])
     assert sent[:2] == [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}]
@@ -250,7 +261,7 @@ SHIP = {"kind": "ship", "name": "Icon of the Seas", "url": "https://example.com/
 LINE = {"kind": "line", "name": "Royal Caribbean", "url": "https://example.com"}
 
 
-async def test_a_follow_up_links_what_the_conversation_names_not_what_the_answer_cites():
+async def test_the_links_are_what_search_names_not_what_the_answer_cites():
     model = FakeModel(pieces=("On Royal Caribbean, deck 10 has a pool ", "[2]."))
     search = FakeSearch(CHUNKS, named=[SHIP, LINE])
     history = [{"question": "Tell me about Icon of the Seas", "answer": "It is big."}]
@@ -300,30 +311,58 @@ FLEET = Names([
        "line_name": "Carnival Cruise Line", "line_url": "https://carnival.example"} for i in range(1, 9))])
 
 
-def offered(question):
-    return FLEET.choices(question, FLEET.find(question))
+def offered(question, on_topic=True):
+    return FLEET.choices(question, on_topic)
 
 
-def test_a_general_question_offers_the_cruise_lines():
-    assert offered("What should I pack?") == {
-        "kind": "line", "names": ["Carnival Cruise Line", "Princess Cruises"]}
+LINES = {"kind": "line", "names": ["Carnival Cruise Line", "Princess Cruises"]}
+SHIPS = {"kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
 
 
-def test_a_question_about_just_a_line_offers_six_of_its_ships():
-    six = {"kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
-    assert offered("Tell me about Carnival Cruise Line") == six
-    assert offered("Carnival?") == six
-    assert offered("What should I pack?\nWhat is Carnival?") == six  # the latest question counts
-    assert offered("Tell me about Princess") is None  # no ships known
+@pytest.mark.parametrize("question, expected", [
+    # 1. General questions offer the cruise lines.
+    ("What should I pack?", LINES),
+    ("How long are cruises?", LINES),
+    # 2. Questions about a line offer at most six of its ships.
+    ("Tell me about Carnival Cruise Line", SHIPS),
+    ("Does Carnival allow alcohol?", SHIPS),
+    ("What should I pack? (Carnival Cruise Line)", SHIPS),
+    ("Tell me about Princess", None),  # no ships known
+    # 3. Other lines offer the lines we have.
+    ("Tell me about MSC", LINES),
+    ("What cabins does Disney Cruise Line have?", LINES),
+    # 4 to 7. Ships, decks, cabins and specific sailings offer nothing.
+    ("How big is Carnival Ship 2?", None),
+    ("Which deck has the pool?", None),
+    ("What cabins does Carnival have?", None),
+    ("What is a balcony stateroom?", None),
+    ("Where does the Carnival cruise on March 5 stop?", None),
+    # A follow-up: the latest question counts, the previous one only fills in a missing name.
+    ("What is Carnival?\nAnd the wifi?", SHIPS),
+    ("How big is Carnival Ship 2?\nAnd the wifi?", None),
+    ("How big is Carnival Ship 2?\nTell me about Carnival Cruise Line", SHIPS),
+    ("How big is Carnival Ship 2?\nWhat about MSC?", LINES),
+    ("What is Carnival?\nThank you!", None),
+])
+def test_what_each_kind_of_question_offers(question, expected):
+    assert offered(question) == expected
 
 
-def test_a_question_about_something_on_a_line_offers_nothing():
-    assert offered("Does Carnival allow alcohol?") is None
-    assert offered("What should I pack? (Carnival Cruise Line)") is None
+def test_off_topic_offers_nothing_but_another_line_always_offers_ours():
+    assert offered("What is the capital of France?", on_topic=False) is None
+    assert offered("Tell me about MSC", on_topic=False) == LINES
 
 
-def test_a_question_about_a_ship_offers_nothing():
-    assert offered("How big is Carnival Ship 2?") is None
+@pytest.mark.parametrize("question, linked", [
+    ("How much is a Carnival cruise?", True),
+    ("How do I book a cabin on Carnival?", True),
+    ("Where does the Carnival cruise on 5 March stop?", True),
+    ("Tell me about Carnival", False),
+    ("How do I book Carnival?\nIs there wifi?", False),
+    ("Does Carnival sail in May?", False),
+])
+def test_only_booking_and_specific_sailings_link_the_official_site(question, linked):
+    assert needs_link(question) is linked
 
 
 def test_a_choice_asks_the_question_again_naming_it():
