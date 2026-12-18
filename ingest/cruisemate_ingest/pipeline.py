@@ -8,7 +8,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import decks, faq, tables
+from . import decks, faq, guides, tables
 from .chunking import ENCODING, MAX_TOKENS, OVERLAP_TOKENS, Chunk
 from .source import OUTPUT_PREFIX, Bucket
 
@@ -21,6 +21,7 @@ SHIPS_KEY = "Cruise-Ships.csv"
 PORTS_KEY = "Cruise-Ports.csv"
 _FAQ_KEY = re.compile(r"^([A-Z]{2,5})/\1-FAQs\.html?$")
 _DECK_KEY = re.compile(r"^([A-Z]{2,5})/Decks/(.+)-deck-plans\.pdf$")
+_GUIDE_KEY = re.compile(rf"^([A-Z]{{2,5}})/[^/]+-({'|'.join(guides.TYPES)})\.md$")
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -48,7 +49,7 @@ def run(bucket: Bucket, out_dir: Path, *, upload: bool) -> dict:
         ship_by_slug.setdefault(s["website"].rstrip("/").rsplit("/", 1)[-1], s)
 
     chunks: list[Chunk] = []
-    report: dict = {"faq": {}, "deck_plans": {}, "ignored_keys": [], "pdfs_without_ship_row": []}
+    report: dict = {"faq": {}, "deck_plans": {}, "guides": {}, "ignored_keys": [], "pdfs_without_ship_row": []}
     deck_pages: dict[str, int] = {}
     cabin_rows: list[dict] = []
 
@@ -81,8 +82,23 @@ def run(bucket: Bucket, out_dir: Path, *, upload: bool) -> dict:
             entry.update({"pdfs": 1, "chunks": len(found), **stats})
             chunks.extend(found)
             cabin_rows.extend(cabins)
+        elif m := _GUIDE_KEY.match(key):
+            code, doc_type = m.groups()
+            line = line_by_code.get(code, {})
+            found = guides.chunks(
+                bucket.read(key).decode("utf-8", errors="replace"),
+                doc_type=doc_type,
+                source_key=key,
+                line_code=code,
+                line_name=line.get("name", code),
+                fallback_url=line.get("website") or None,
+            )
+            report["guides"][key] = len(found)
+            chunks.extend(found)
+            log.info("%s: %d chunks", key, len(found))
         elif key not in (LINES_KEY, SHIPS_KEY, PORTS_KEY):
             report["ignored_keys"].append(key)
+            log.warning("%s: skipped, no rule for this file name", key)
     log.info("deck plans: %d chunks", sum(e["chunks"] for e in report["deck_plans"].values()))
 
     chunks.extend(tables.chunks(line_rows, ship_rows, deck_pages, lines_key=LINES_KEY, ships_key=SHIPS_KEY))
