@@ -73,6 +73,7 @@
   "basics.access.button": "Ask Emma about accessibility",
   "basics.access.ask": "What help do cruise lines offer guests with disabilities or medical needs?",
   "footer": "Portfolio project by Harout, synthetic data. Always confirm details with the cruise line before you book.",
+  "footer.code": "See the source code on GitHub",
   "refused.422": "Please shorten your question.",
   "refused.429": "Too many questions. Try again in a minute.",
   "refused.503": "Busy right now. Try again shortly.",
