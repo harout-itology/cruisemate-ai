@@ -316,6 +316,9 @@ select.lang { /* a menu once there are more than two languages, with a drawn arr
 .topics p { margin-top: .35rem; color: var(--muted); }
 
 .foot { padding: 1.75rem 1rem; border-top: 1px solid var(--line); background: var(--surface); text-align: center; color: var(--muted); font-size: 1rem; }
+.foot p + p { margin-top: .5rem; }
+.foot .code { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.foot .code:hover { color: var(--text); }
 
 /* ==========================================================================
    EMMA
