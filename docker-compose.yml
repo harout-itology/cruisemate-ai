@@ -39,10 +39,13 @@ services:
       CHAT_EFFORT: ${CHAT_EFFORT:-}
       CHAT_PRICE_INPUT: ${CHAT_PRICE_INPUT:?set CHAT_PRICE_INPUT in .env (see .env.example)}
       CHAT_PRICE_OUTPUT: ${CHAT_PRICE_OUTPUT:?set CHAT_PRICE_OUTPUT in .env (see .env.example)}
+      COUNTRY_FILE: /geoip/country.mmdb
     volumes:
       # AWS credentials for Bedrock. Laptop: AWS_DIR=/Users/you/.aws in .env.
       # Server: leave it unset; the folder is empty and the EC2 IAM role is used.
       - ${AWS_DIR:-./api/no-aws}:/home/app/.aws:ro
+      # The IP-to-country file, from `make geoip`. The chat works without it.
+      - ./data/geoip:/geoip:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

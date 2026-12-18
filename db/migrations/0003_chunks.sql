@@ -3,7 +3,7 @@
 -- migrate:up
 CREATE TABLE chunks (
     id          text PRIMARY KEY,
-    kind        text NOT NULL CHECK (kind IN ('faq', 'deck_plan', 'ship', 'cruise_line')),
+    kind        text NOT NULL CHECK (kind IN ('faq', 'deck_plan', 'ship', 'cruise_line', 'about', 'policy')),
     text        text NOT NULL,
     title       text NOT NULL,
     source_key  text NOT NULL,

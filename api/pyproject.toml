@@ -11,6 +11,7 @@ dependencies = [
     "pyyaml",
     "uvicorn[standard]",
     "boto3>=1.45.2",
+    "maxminddb>=3.3.0",
 ]
 
 [dependency-groups]

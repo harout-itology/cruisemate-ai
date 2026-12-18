@@ -5,8 +5,8 @@ POST /api/chat      {"question": "...", "history": [{"question": "...", "answer"
                        event done {"answer_id", "links": [{"kind": "line" | "ship", "name", "url"}]}
                        or event error {"message"}. Refusals are JSON {"message"} with 422/429/503.
                        The answer cites its passages as [n], which the page hides; links are the
-                       pages of the ships and lines the question names or the cited passages
-                       come from, at most 3.
+                       official pages of the ships and lines named, at most 3, and only for
+                       questions about booking or a specific sailing.
 POST /api/feedback  {"answer_id": "...", "rating": "up" | "down"} -> 204
 GET  /api/health    -> {"ok": true}
 """
@@ -27,6 +27,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .guests import Country, Guest, device
 from .llm import (CYRILLIC, SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
                   language_ok, links, needs_english)
 from .search import Found, Search, search_text
@@ -100,7 +101,7 @@ def choices(question: str, offered: dict) -> dict:
 
 
 def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_secret: bytes,
-               lifespan=None) -> FastAPI:
+               lifespan=None, country: Country = lambda _ip: None) -> FastAPI:
     app = FastAPI(title="CruiseMate AI chat", docs_url="/api/docs", openapi_url="/api/openapi.json",
                   redoc_url=None, lifespan=lifespan)
     slots = asyncio.Semaphore(limits.concurrent_answers)
@@ -135,8 +136,10 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
         query = search_text(question, history[-1].question if history else None)
         if needs_english(query):
             reserve_usd += limits.cost(estimate_tokens(TRANSLATE_PROMPT, query), TRANSLATE_MAX_TOKENS)
+        ip = client_ip(request)
+        guest = Guest(hash_ip(ip, ip_secret), *device(request.headers.get("user-agent", "")), country(ip))
         try:
-            outcome = await store.reserve(hash_ip(client_ip(request), ip_secret), reserve_usd)
+            outcome = await store.reserve(guest, reserve_usd)
         except Exception:
             log.exception("could not check the limits")
             return refuse(503, "Busy right now. Try again shortly.")
@@ -202,7 +205,7 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                 }))
                 # Shielded: a stopped answer still records its cost (or keeps its reserved maximum).
                 with contextlib.suppress(Exception):
-                    await asyncio.shield(store.finish(answer_id, status, u.input_tokens, u.output_tokens, cost))
+                    await asyncio.shield(store.finish(answer_id, guest, status, u.input_tokens, u.output_tokens, cost))
 
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

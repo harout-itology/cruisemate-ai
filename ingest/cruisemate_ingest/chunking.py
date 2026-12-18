@@ -93,7 +93,7 @@ class Chunk:
     """One retrievable unit. `text` is what gets embedded and shown to the model."""
 
     id: str
-    kind: str  # faq | deck_plan | ship | cruise_line
+    kind: str  # faq | deck_plan | ship | cruise_line | about | policy
     text: str
     source_key: str  # S3 key of the file it came from
     source_url: str | None
