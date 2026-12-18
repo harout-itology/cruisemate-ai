@@ -30,6 +30,7 @@
 
   <link rel="stylesheet" href="styles.css">
   <!-- Not deferred: the first lines set the saved theme before anything is painted. -->
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="sound.js" defer></script>
 
@@ -76,17 +77,18 @@
 </head>
 
 <body>
-  <a class="skip" href="#question">Skip to the question box</a>
+  <a class="skip" href="#question" data-i18n="skip">Skip to the question box</a>
 
   <header class="top">
-    <a class="brand" href="./" aria-label="CruiseMate AI, home">
+    <a class="brand" href="./" aria-label="CruiseMate AI, home" data-i18n-attr="aria-label:brand.label">
       <img class="logo logo-on-light" src="assets/logo-light.svg" alt="" width="300" height="64">
       <img class="logo logo-on-dark" src="assets/logo-dark.svg" alt="" width="300" height="64">
     </a>
-    <p class="tagline">Ask about cruise ships and cabins.</p>
-    <button class="sound" id="sound" type="button" role="switch" aria-checked="false" aria-label="Sound effects">
+    <p class="tagline" data-i18n="tagline">Ask about cruise ships and cabins.</p>
+    <button class="lang" id="lang" type="button" lang="ru" title="Switch the page to Russian" data-i18n-attr="title:lang.label"><span class="long">Русский</span><span class="short">RU</span></button>
+    <button class="sound" id="sound" type="button" role="switch" aria-checked="false" aria-label="Sound effects" data-i18n-attr="aria-label:sound.label">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="i-waves" d="M15.500 9.200a4 4 0 0 1 0 5.600M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="i-mute" d="M16 9.500l5 5M21 9.500l-5 5"/></svg>
-      <span>Sound</span>
+      <span data-i18n="sound">Sound</span>
     </button>
     <button class="theme" id="theme" type="button" aria-label="Switch to dark mode">
       <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/></svg>
@@ -97,8 +99,8 @@
   <main>
     <section class="hero" aria-labelledby="title">
       <div class="intro"><div>
-        <h1 id="title">Got a cruise question? Ask&nbsp;Emma.</h1>
-        <p>Cruise lines, ships, categories, decks and cabins, explained in plain words.</p>
+        <h1 id="title" data-i18n="hero.title">Got a cruise question? Ask&nbsp;Emma.</h1>
+        <p data-i18n="hero.lead">Cruise lines, ships, categories, decks and cabins, explained in plain words.</p>
       </div></div>
 
       <div class="stage" data-emma="idle">
@@ -117,7 +119,7 @@
           <circle class="p-rivets" cx="200" cy="200" r="186"/>
         </svg>
 
-        <button class="emma-btn" id="emma" type="button" aria-label="Say hello to Emma, your guest services host">
+        <button class="emma-btn" id="emma" type="button" aria-label="Say hello to Emma, your guest services host" data-i18n-attr="aria-label:emma.label">
           <!--
             EMMA, guest services host. One drawing, three uses: this portrait crop, the
             full figure and the small face. app.js clones #emma-figure / #emma-face.
@@ -211,66 +213,66 @@
       </div>
 
       <form class="ask" id="ask" action="#" novalidate>
-        <label class="sr" for="question">Your cruise question</label>
-        <textarea id="question" name="question" rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Type your question" aria-describedby="hint"></textarea>
+        <label class="sr" for="question" data-i18n="ask.label">Your cruise question</label>
+        <textarea id="question" name="question" rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Type your question" aria-describedby="hint" data-i18n-attr="placeholder:ask.placeholder"></textarea>
         <button class="submit" id="submit" type="submit"><span>Submit</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-send" d="M4 12h15M13 5.500 19.500 12 13 18.500"/><rect class="i-stop" x="6.500" y="6.500" width="11" height="11" rx="2"/></svg>
         </button>
       </form>
-      <p class="hint" id="hint">Press Enter to submit, Shift + Enter for a new line.</p>
+      <p class="hint" id="hint" data-i18n="ask.hint">Press Enter to submit, Shift + Enter for a new line.</p>
 
-      <ul class="chips" aria-label="Example questions">
-        <li><button type="button" data-ask="What drink packages can I buy, and what do they include?">Drink packages</button></li>
-        <li><button type="button" data-ask="What dining options are on board, and do I need to book?">Dining on board</button></li>
-        <li><button type="button" data-ask="How do I book shore excursions, and can I cancel them?">Shore excursions</button></li>
-        <li><button type="button" data-ask="What happens if I need to cancel my cruise?">Cancelling a cruise</button></li>
-        <li><button type="button" data-ask="What types of cabins and suites are there?">Cabin types</button></li>
+      <ul class="chips" aria-label="Example questions" data-i18n-attr="aria-label:chips.label">
+        <li><button type="button" data-ask="What drink packages can I buy, and what do they include?" data-i18n-ask="chip.drinks.ask" data-i18n="chip.drinks">Drink packages</button></li>
+        <li><button type="button" data-ask="What dining options are on board, and do I need to book?" data-i18n-ask="chip.dining.ask" data-i18n="chip.dining">Dining on board</button></li>
+        <li><button type="button" data-ask="How do I book shore excursions, and can I cancel them?" data-i18n-ask="chip.excursions.ask" data-i18n="chip.excursions">Shore excursions</button></li>
+        <li><button type="button" data-ask="What happens if I need to cancel my cruise?" data-i18n-ask="chip.cancel.ask" data-i18n="chip.cancel">Cancelling a cruise</button></li>
+        <li><button type="button" data-ask="What types of cabins and suites are there?" data-i18n-ask="chip.cabins.ask" data-i18n="chip.cabins">Cabin types</button></li>
       </ul>
     </section>
 
     <section class="answers" id="answers" aria-labelledby="answers-title" hidden>
       <div class="answers-head">
-        <h2 id="answers-title">Your answers</h2>
-        <button class="retry new-chat" id="new-chat" type="button">New chat</button>
+        <h2 id="answers-title" data-i18n="answers.title">Your answers</h2>
+        <button class="retry new-chat" id="new-chat" type="button" data-i18n="answers.new">New chat</button>
       </div>
       <ol id="log"></ol>
     </section>
     <p class="sr" id="status" role="status"></p>
 
     <section class="basics" aria-labelledby="basics-title">
-      <div class="basics-figure" id="full-emma" data-emma="idle" role="img" aria-label="Emma, the CruiseMate guest services host, in a teal uniform blazer and coral scarf, holding a tablet"></div>
+      <div class="basics-figure" id="full-emma" data-emma="idle" role="img" data-i18n-attr="aria-label:basics.figure" aria-label="Emma, the CruiseMate guest services host, in a teal uniform blazer and coral scarf, holding a tablet"></div>
       <div>
-        <h2 id="basics-title">Cruise basics</h2>
+        <h2 id="basics-title" data-i18n="basics.title">Cruise basics</h2>
         <div class="topics">
           <article>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5c4-2.500 8 2.500 13 0v9c-5 2.500-9-2.500-13 0"/></svg>
-            <div><h3>How do I choose a cruise line?</h3>
-            <p>Start with who is travelling. Big mainstream lines suit families and first-timers, premium lines are calmer, and luxury lines include more in the fare.</p>
-            <button type="button" data-ask="Which cruise line should I choose?">Ask Emma about cruise lines</button></div>
+            <div><h3 data-i18n="basics.line.q">How do I choose a cruise line?</h3>
+            <p data-i18n="basics.line.a">Start with who is travelling. Big mainstream lines suit families and first-timers, premium lines are calmer, and luxury lines include more in the fare.</p>
+            <button type="button" data-i18n-ask="basics.line.ask" data-i18n="basics.line.button" data-ask="Which cruise line should I choose?">Ask Emma about cruise lines</button></div>
           </article>
           <article>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18l-2.500 5H6zM6 14v-4h11v4M9 10V6h4v4M3 22q2.250-1.500 4.500 0t4.500 0 4.500 0 4.500 0"/></svg>
-            <div><h3>Does the size of the ship matter?</h3>
-            <p>Yes. Large ships have more restaurants, shows and pools. Small ships feel quieter and can dock in ports that large ships cannot reach.</p>
-            <button type="button" data-ask="How big are the largest cruise ships?">Ask Emma about ships</button></div>
+            <div><h3 data-i18n="basics.size.q">Does the size of the ship matter?</h3>
+            <p data-i18n="basics.size.a">Yes. Large ships have more restaurants, shows and pools. Small ships feel quieter and can dock in ports that large ships cannot reach.</p>
+            <button type="button" data-i18n-ask="basics.size.ask" data-i18n="basics.size.button" data-ask="How big are the largest cruise ships?">Ask Emma about ships</button></div>
           </article>
           <article>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500 12 21l9-4.500"/></svg>
-            <div><h3>What are the main cabin categories?</h3>
-            <p>Most ships sell four: inside, oceanview, balcony and suite. Price rises in that order, mainly for daylight, outdoor space and extra service.</p>
-            <button type="button" data-ask="What is the difference between cabin categories?">Ask Emma about categories</button></div>
+            <div><h3 data-i18n="basics.category.q">What are the main cabin categories?</h3>
+            <p data-i18n="basics.category.a">Most ships sell four: inside, oceanview, balcony and suite. Price rises in that order, mainly for daylight, outdoor space and extra service.</p>
+            <button type="button" data-i18n-ask="basics.category.ask" data-i18n="basics.category.button" data-ask="What is the difference between cabin categories?">Ask Emma about categories</button></div>
           </article>
           <article>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3"/></svg>
-            <div><h3>Which deck should I stay on?</h3>
-            <p>Lower decks move less in rough water. Higher decks are closer to the pool and buffet. Check what sits directly above and below before you book.</p>
-            <button type="button" data-ask="Which deck should I stay on?">Ask Emma about decks</button></div>
+            <div><h3 data-i18n="basics.deck.q">Which deck should I stay on?</h3>
+            <p data-i18n="basics.deck.a">Lower decks move less in rough water. Higher decks are closer to the pool and buffet. Check what sits directly above and below before you book.</p>
+            <button type="button" data-i18n-ask="basics.deck.ask" data-i18n="basics.deck.button" data-ask="Which deck should I stay on?">Ask Emma about decks</button></div>
           </article>
           <article>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3h12v18M3 21h18"/><circle cx="12" cy="9" r="2.800"/><path d="M15 14.500v1"/></svg>
-            <div><h3>How do I pick a good cabin?</h3>
-            <p>Look for a cabin near the middle of the ship with other cabins above and below it. That position is usually the steadiest and the quietest.</p>
-            <button type="button" data-ask="Where on the ship is the quietest cabin location?">Ask Emma about cabins</button></div>
+            <div><h3 data-i18n="basics.cabin.q">How do I pick a good cabin?</h3>
+            <p data-i18n="basics.cabin.a">Look for a cabin near the middle of the ship with other cabins above and below it. That position is usually the steadiest and the quietest.</p>
+            <button type="button" data-i18n-ask="basics.cabin.ask" data-i18n="basics.cabin.button" data-ask="Where on the ship is the quietest cabin location?">Ask Emma about cabins</button></div>
           </article>
         </div>
       </div>
@@ -278,7 +280,7 @@
   </main>
 
   <footer class="foot">
-    <p>Portfolio project by Harout, synthetic data. Always confirm details with the cruise line before you book.</p>
+    <p data-i18n="footer">Portfolio project by Harout, synthetic data. Always confirm details with the cruise line before you book.</p>
   </footer>
 
   <noscript><p class="noscript">Asking a question needs JavaScript. The cruise basics on this page work without it.</p></noscript>
