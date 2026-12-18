@@ -219,7 +219,8 @@ function shapeMouth(scope, open) {
 }
 
 /* ---------- Page ---------- */
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  await i18n.ready.catch((error) => console.error("i18n: could not load the texts", error));
   const $ = (id) => document.getElementById(id);
   const form = $("ask"), input = $("question"), submit = $("submit"), log = $("log"), status = $("status");
 
@@ -441,22 +442,42 @@ document.addEventListener("DOMContentLoaded", () => {
     newChat(t("chat.newStarted"));
     input.focus();
   });
+  /* Language: with two, a button offering the other one ("Русский"); with more, a menu. */
+  const codes = Object.keys(i18n.languages);
+  let switcher = $("lang");
+  if (codes.length > 2) {
+    const menu = el("select", { className: "lang", id: "lang" });
+    for (const code of codes) menu.append(el("option", { value: code, lang: i18n.languages[code].html }, i18n.languages[code].name));
+    switcher.replaceWith(menu);
+    switcher = menu;
+    switcher.addEventListener("change", () => switchTo(switcher.value));
+  } else {
+    switcher.addEventListener("click", () => switchTo(codes.find((code) => code !== i18n.lang)));
+  }
+  switcher.hidden = codes.length < 2;
   showLanguage();
-  $("lang").addEventListener("click", () => {
-    if (request) return; // an answer is arriving in the current language
+
+  async function switchTo(code) {
+    if (request) { showLanguage(); return; } // an answer is arriving in the current language
     sound.fx("tap");
-    i18n.set(i18n.other);
+    await i18n.set(code);
     showLanguage();
     log.replaceChildren();
     restore(); // the answers' buttons and notes, in the new language
-  });
-  /** The page's texts in its language, and the button offering the other one. */
+  }
+  /** The page's texts in its language, and the switcher showing it. */
   function showLanguage() {
     i18n.apply();
-    const button = $("lang");
-    const offer = LANGS[i18n.other];
-    button.replaceChildren(el("span", { className: "long" }, offer.switchTo), el("span", { className: "short" }, offer.short));
-    button.lang = LANGS[i18n.other].html;
+    if (switcher.tagName === "SELECT") {
+      switcher.value = i18n.lang;
+      switcher.setAttribute("aria-label", t("lang.menu"));
+    } else {
+      const other = i18n.languages[codes.find((code) => code !== i18n.lang)];
+      if (other) {
+        switcher.replaceChildren(el("span", { className: "long" }, other.name), el("span", { className: "short" }, other.short));
+        switcher.lang = other.html;
+      }
+    }
     setBusy(Boolean(request));
     applyTheme();
   }
