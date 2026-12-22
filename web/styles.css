@@ -361,7 +361,8 @@ body { --look-x: 0px; --look-y: 0px; }
 .emma-iris   { transform: translate(var(--look-x), var(--look-y)); transition: transform .16s ease-out; }
 .thumb-r     { opacity: 0; transition: opacity .2s; }
 
-/* idle: breathing, natural blinks, a little breeze */
+/* idle: breathing, natural blinks, a little breeze. Both lids share one
+   animation that no state replaces, so the eyes always blink together. */
 .emma-upper { animation: breathe 4.6s ease-in-out infinite; }
 .emma-head  { animation: settle 7s ease-in-out infinite; }
 .emma-lid   { transform: translateY(-36px); animation: blink 5.2s infinite; }
@@ -375,8 +376,6 @@ body { --look-x: 0px; --look-y: 0px; }
 [data-emma="searching"] .mark-lens { transform-box: fill-box; transform-origin: 30% 30%; animation: lens .7s ease-in-out infinite alternate; }
 
 [data-emma="delight"] .emma-fore-r { animation: wave .45s .35s ease-in-out infinite alternate; }
-[data-emma="delight"] .emma-lid-r { animation: wink-lid 1.9s .4s both; }
-[data-emma="delight"] .emma-lash-r { animation: wink-lash 1.9s .4s both; }
 [data-emma="talking"] .emma-fore-r { animation: gesture 1.6s .5s ease-in-out infinite alternate; }
 [data-emma="talking"] .emma-head { animation: chat 2.1s ease-in-out infinite alternate; }
 
@@ -395,8 +394,6 @@ body { --look-x: 0px; --look-y: 0px; }
 @keyframes settle  { 0%, 100% { transform: rotate(calc(var(--tilt) - .6deg)); } 50% { transform: rotate(calc(var(--tilt) + .8deg)); } }
 @keyframes blink   { 0%, 95%, 100% { transform: translateY(-36px); } 96.5%, 97.5% { transform: none; } }
 @keyframes lash    { 0%, 95%, 99%, 100% { opacity: 1; } 95.8%, 98.2% { opacity: 0; } }
-@keyframes wink-lid  { 0%, 10%, 55%, 100% { transform: translateY(-36px); } 18%, 42% { transform: none; } }
-@keyframes wink-lash { 0%, 10%, 55%, 100% { opacity: 1; } 14%, 48% { opacity: 0; } }
 @keyframes flutter { from { transform: rotate(-2deg); } to { transform: rotate(3deg); } }
 @keyframes read    { 0%, 100% { transform: translate(-6px, 7px); } 45% { transform: translate(6px, 7px); } 55% { transform: translate(-6px, 9px); } }
 @keyframes route   { to { stroke-dashoffset: -10; } }

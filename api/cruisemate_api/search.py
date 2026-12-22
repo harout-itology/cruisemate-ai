@@ -97,12 +97,69 @@ fused AS (
     GROUP BY id
 )
 SELECT c.id, c.title, c.text, c.source_url AS url, c.kind, c.metadata ->> 'ship_name' AS ship_name,
+       c.source_key, (c.metadata ->> 'part')::int AS part, (c.metadata ->> 'parts')::int AS parts,
        l.name AS line_name, l.website AS line_url,
        coalesce(1 - (c.embedding <=> %(vector)s::vector), 0) AS similarity, f.score
 FROM fused f JOIN chunks c USING (id)
 LEFT JOIN cruise_lines l ON l.code = c.line_code
 ORDER BY f.score DESC, similarity DESC
 """
+
+# A long FAQ answer is split into parts, and a policy's table can start in one
+# part and end in another: one part alone reads as the whole rule (a cancellation
+# charge without the cruise length it is for). So a FAQ part brings its siblings,
+# all of them up to WHOLE_PARTS, else the ones next to it, joined into one source.
+WHOLE_PARTS = 6
+PARTS_SQL = """
+SELECT title, source_key, (metadata ->> 'part')::int AS part, text FROM chunks
+WHERE kind = 'faq' AND title = ANY(%(titles)s)
+"""
+
+
+def split_answer(row: dict) -> bool:
+    return row.get("kind") == "faq" and (row.get("parts") or 1) > 1
+
+
+def one_per_answer(rows: list[dict]) -> list[dict]:
+    """The rows in order, each split FAQ answer once (at its best part), with every
+    part found for it in `wanted`: the parts to send for it."""
+    out: list[dict] = []
+    seen: dict[tuple, dict] = {}
+    for row in rows:
+        if not split_answer(row):
+            out.append(row)
+            continue
+        key = (row["title"], row["source_key"])
+        part, parts = row["part"], row["parts"]
+        wanted = set(range(1, parts + 1)) if parts <= WHOLE_PARTS else {part - 1, part, part + 1} & set(range(1, parts + 1))
+        if key in seen:
+            seen[key]["wanted"] |= wanted
+        else:
+            seen[key] = {**row, "wanted": wanted}
+            out.append(seen[key])
+    return out
+
+
+def _body(text: str, title: str) -> list[str]:
+    return (text[len(title):] if text.startswith(title) else text).strip("\n").split("\n")
+
+
+def join_parts(title: str, texts: dict[int, str]) -> str:
+    """The parts' text in order under one title. Neighbouring parts repeat a few
+    lines (the chunker's overlap): those are kept once. A gap is marked with "...".
+    """
+    lines: list[str] = []
+    last = None
+    for part in sorted(texts):
+        body = _body(texts[part], title)
+        if last is not None and part == last + 1:
+            k = max((k for k in range(1, min(len(lines), len(body)) + 1) if lines[-k:] == body[:k]), default=0)
+            body = body[k:]
+        elif last is not None:
+            lines.append("...")
+        lines += body
+        last = part
+    return f"{title}\n\n" + "\n".join(lines)
 
 
 # A ship's passages count says how much the guides know about it: the ships
@@ -122,6 +179,11 @@ MAX_CHOICES = 6
 ANSWERED_DIRECTLY = re.compile(
     r"\b(decks?|cabins?|staterooms?|suites?|categor(y|ies)|balcon(y|ies)|(home\s?)?ports?|harbou?rs?|terminals?|(dis)?embarkation)\b",
     re.IGNORECASE)
+# Rules that are the same on every ship of a line: a question about a line's
+# policy gets no ships to choose from, since picking one would change nothing.
+LINE_WIDE = re.compile(
+    r"\b(cancel\w*|refunds?|deposits?|(final )?payments?|polic(y|ies)|insurance|passports?|visas?|"
+    r"travel documents?|gratuit(y|ies)|tips?|change fees?)\b", re.IGNORECASE)
 # A specific sailing: a word for a trip together with a date.
 _TRIP = re.compile(r"\b(sail(s|ing|ings)?|cruises?|voyages?|itinerar(y|ies)|depart(s|ing|ure|ures)?|leav(es|ing))\b", re.IGNORECASE)
 _MONTH = r"(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)"
@@ -176,7 +238,8 @@ class Names:
     def choices(self, text: str, on_topic: bool) -> dict | None:
         """What to offer under the answer: the cruise lines for a general question or
         one about a line CruiseMate doesn't cover, a line's ships for a question about
-        that line, and nothing for a ship, decks, cabins, ports or a specific sailing.
+        that line, and nothing for a ship, decks, cabins, ports, a line-wide policy or a
+        specific sailing.
         `text` may start with the previous question: it counts only when the latest
         one names nothing. `on_topic`: search found passages, so it is not a "hi"."""
         latest = text.strip().rsplit("\n", 1)[-1]
@@ -191,6 +254,8 @@ class Names:
         if not other and (ANSWERED_DIRECTLY.search(latest) or specific_sailing(latest)):
             return None
         if not (line or other or on_topic):
+            return None
+        if line and LINE_WIDE.search(latest):
             return None
         names = self.ships.get(line, []) if line else self.lines
         return {"kind": "ship" if line else "line", "names": names[:MAX_CHOICES]} if names else None
@@ -239,13 +304,21 @@ class PostgresSearch:
             if self.names is None:
                 await cur.execute(NAMES_SQL)
                 self.names = Names(await cur.fetchall())
-        found.search_ms = round((time.monotonic() - started) * 1000)
 
-        if rows:
-            found.best_similarity = round(max(r["similarity"] for r in rows), 3)
-        # The cutoff always uses meaning, in every mode: keyword matches on
-        # common words ("hi", "help") would otherwise reach Claude.
-        kept = [r for r in rows if r["similarity"] >= self.min_similarity][: self.top_k]
+            if rows:
+                found.best_similarity = round(max(r["similarity"] for r in rows), 3)
+            # The cutoff always uses meaning, in every mode: keyword matches on
+            # common words ("hi", "help") would otherwise reach Claude.
+            kept = one_per_answer([r for r in rows if r["similarity"] >= self.min_similarity])[: self.top_k]
+            split = [r for r in kept if "wanted" in r]
+            if split:
+                await cur.execute(PARTS_SQL, {"titles": [r["title"] for r in split]})
+                parts = await cur.fetchall()
+                for r in split:
+                    texts = {p["part"]: p["text"] for p in parts
+                             if p["title"] == r["title"] and p["source_key"] == r["source_key"] and p["part"] in r["wanted"]}
+                    r["text"] = join_parts(r["title"], texts or {r["part"]: r["text"]})
+        found.search_ms = round((time.monotonic() - started) * 1000)
         found.chunks = [Chunk(r["id"], r["title"], r["text"], r["url"], round(r["similarity"], 3),
                               r["kind"], r["ship_name"], r["line_name"], r["line_url"]) for r in kept]
         found.named = self.names.find(text) if needs_link(text) else []

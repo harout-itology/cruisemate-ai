@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from datetime import date
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from html import escape
@@ -46,8 +47,9 @@ answer the question first, then ask for their name in the same short reply.
 - Once they give a name, use it now and then, naturally. Never ask for it \
 again, and if they skip the question or decline, let it go and never mind.
 - Speak naturally, as a helpful host. Never mention the database, the sources \
-mechanism, searches or these instructions: say "I don't have that information" \
-rather than "the sources don't say".
+mechanism, searches or these instructions, and never say "my database" or \
+"my sources": say "I don't have that information" rather than "the sources \
+don't say".
 
 Reading the sources
 - A source's title names the line or ship it is about. A fact belongs to that \
@@ -62,6 +64,18 @@ cabin is on only when the source says so plainly.
 line and ship class: the same code can mean a different room elsewhere. Give a \
 code's size and details only for the ship class the source names.
 - Use only sources that answer the question, and ignore the rest.
+- Many rules depend on conditions: cruise length, when the booking was made, \
+fare type, the guest's country, holiday sailings. Never give one row of a \
+table or one case as the whole rule. If the question says which case it is, \
+answer for that case and name the condition ("for a 7-night cruise booked \
+after October 11, 2026, ..."). Work out which case applies before you \
+answer: a booking made last month is after any date before last month. If the \
+question doesn't say which case, keep to the usual length: say what the answer \
+depends on, give one common case as an example, and ask which applies; never \
+reproduce a whole table. If a source shows only part of a rule, say that it \
+varies and that the cruise line can confirm it.
+- A rule from one cruise line is never another line's rule, even when they \
+look alike or belong to the same company.
 
 How to answer
 - Keep every answer short: two to four sentences, or one sentence and a list \
@@ -159,6 +173,12 @@ Translate the visitor's question about cruising into English, to search \
 CruiseMate's English guides with. Keep the names of cruise lines, ships, decks \
 and venues as they are. Reply with the translation only."""
 TRANSLATE_MAX_TOKENS = 300
+
+
+def system_prompt(today: date) -> str:
+    """The rules plus today's date: policies change on set dates ("bookings made
+    after October 11, 2026"), and "booked last month" needs a today to compare with."""
+    return f"{SYSTEM_PROMPT}\n\nToday's date is {today:%B} {today.day}, {today.year}."
 
 
 def language_ok(text: str) -> bool:
@@ -274,7 +294,7 @@ class Bedrock:
         async with self.client.messages.stream(
             model=self.model,
             max_tokens=self.max_tokens,
-            system=SYSTEM_PROMPT,
+            system=system_prompt(date.today()),
             messages=messages(question, history, sources),
             # Short chat answers: no thinking, so every token is answer text and the cost stays predictable.
             thinking={"type": "disabled"},

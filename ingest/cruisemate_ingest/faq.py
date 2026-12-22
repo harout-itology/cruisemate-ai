@@ -99,12 +99,48 @@ def _is_accordion_title(tag: Tag) -> bool:
     return bool(re.search(r"accordion__(item-)?(title|button|header)\b", classes))
 
 
+def _span(cell: Tag, attr: str) -> int:
+    try:
+        return max(1, min(int(cell.get(attr, 1)), 100))
+    except (TypeError, ValueError):
+        return 1
+
+
 class _Reader:
     """Walks the page in document order and records headings and text blocks."""
 
     def __init__(self) -> None:
         self.events: list[tuple[int, str]] = []  # (heading level, text) or (0, body text)
         self._inline: list[str] = []
+        # Cells that span rows, per table: column -> (text, rows still to fill).
+        self._spans: dict[int, dict[int, tuple[str, int]]] = {}
+
+    def row(self, tr: Tag) -> str:
+        """A table row's cells joined with " | ". A cell spanning several rows
+        (rowspan) is repeated in each of them, so every row keeps its whole
+        condition: "1–4 nights | 74–61 days | 50%", not "74–61 days | 50%"."""
+        spans = self._spans.setdefault(id(tr.find_parent("table")), {})
+        cells = iter(tr.find_all(["td", "th"], recursive=False) or tr.find_all(["td", "th"]))
+        texts: list[str] = []
+        col = 0
+        while True:
+            if col in spans:
+                text, left = spans.pop(col)
+                if left > 1:
+                    spans[col] = (text, left - 1)
+                texts.append(text)
+                col += 1
+                continue
+            cell = next(cells, None)
+            if cell is None:
+                break
+            text = _text(cell)
+            texts.append(text)
+            if (rows := _span(cell, "rowspan")) > 1:
+                for c in range(col, col + _span(cell, "colspan")):
+                    spans[c] = (text if c == col else "", rows - 1)
+            col += _span(cell, "colspan")
+        return " | ".join(t for t in texts if t)
 
     def heading(self, level: int, text: str) -> None:
         text = _clean_heading(text)
@@ -159,8 +195,7 @@ class _Reader:
                 self.heading(level, _text(child))
             elif name == "tr":
                 self.flush()
-                cells = [_text(c) for c in child.find_all(["td", "th"])]
-                self.body(" | ".join(c for c in cells if c))
+                self.body(self.row(child))
             elif _is_block(child):
                 self.flush()
                 if _has_block_child(child):
