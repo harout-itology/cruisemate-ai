@@ -528,3 +528,19 @@ def test_emma_is_told_todays_date():
     from datetime import date
     from cruisemate_api.llm import system_prompt
     assert system_prompt(date(2026, 12, 22)).endswith("Today's date is December 22, 2026.")
+
+
+def test_a_ship_brings_its_line_into_the_search():
+    from cruisemate_api.search import lines_named, with_lines
+    named = [{"kind": "ship", "name": "Icon of the Seas", "url": "u"}, {"kind": "line", "name": "Royal Caribbean", "url": "v"}]
+    assert lines_named(named) == ["Royal Caribbean"]
+    assert with_lines("Drinks on Icon of the Seas?", ["Royal Caribbean"]) == "Drinks on Icon of the Seas?\nRoyal Caribbean"
+    assert with_lines("Royal Caribbean drinks?", ["Royal Caribbean"]) == "Royal Caribbean drinks?"
+
+
+def test_a_question_about_one_line_keeps_only_its_passages():
+    from cruisemate_api.search import only_lines
+    rows = [{"id": 1, "line_name": "Royal Caribbean"}, {"id": 2, "line_name": "Celebrity Cruises"}, {"id": 3, "line_name": None}]
+    assert [r["id"] for r in only_lines(rows, ["Royal Caribbean"])] == [1, 3]
+    assert only_lines(rows, ["Royal Caribbean", "Celebrity Cruises"]) == rows
+    assert only_lines(rows, []) == rows

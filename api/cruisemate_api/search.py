@@ -261,6 +261,27 @@ class Names:
         return {"kind": "ship" if line else "line", "names": names[:MAX_CHOICES]} if names else None
 
 
+def lines_named(named: list[dict]) -> list[str]:
+    """The cruise lines a question is about: those it names, and those of the ships it names."""
+    return list(dict.fromkeys(n["name"] for n in named if n["kind"] == "line"))
+
+
+def with_lines(text: str, lines: list[str]) -> str:
+    """The text to search for. A ship's FAQ answers live under its line ("Royal
+    Caribbean FAQ: Beverage Packages"), and a question naming only the ship ("drinks
+    on Icon of the Seas") would miss them, so the line's name goes along."""
+    missing = [line for line in lines if line.lower() not in text.lower()]
+    return f"{text}\n{' '.join(missing)}" if missing else text
+
+
+def only_lines(rows: list[dict], lines: list[str]) -> list[dict]:
+    """A question about one line keeps only that line's passages and those of no
+    line: another line's drink package or cancellation rule must not answer it."""
+    if len(lines) != 1:
+        return rows
+    return [r for r in rows if r.get("line_name") in (None, lines[0])]
+
+
 def specific_sailing(question: str) -> bool:
     return bool(_TRIP.search(question) and _DATE.search(question))
 
@@ -284,8 +305,17 @@ class PostgresSearch:
 
     async def find(self, text: str) -> Found:
         found = Found()
+        if self.names is None:
+            async with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute(NAMES_SQL)
+                self.names = Names(await cur.fetchall())
+        # The latest question decides the line; the previous one only when it names none.
+        latest = text.strip().rsplit("\n", 1)[-1]
+        lines = lines_named(self.names.find(latest)) or lines_named(self.names.find(text))
+        query = with_lines(text, lines)
+
         started = time.monotonic()
-        vector, found.embed_tokens = await self.embed(text)
+        vector, found.embed_tokens = await self.embed(query)
         found.embed_ms = round((time.monotonic() - started) * 1000)
 
         started = time.monotonic()
@@ -297,13 +327,10 @@ class PostgresSearch:
             async with conn.pipeline():
                 await cur.execute("SET LOCAL enable_seqscan = off")
                 await cur.execute(SQL, {
-                    "text": text, "vector": json.dumps(vector), "candidates": self.candidates, "rrf_k": RRF_K,
+                    "text": query, "vector": json.dumps(vector), "candidates": self.candidates, "rrf_k": RRF_K,
                     "use_vector": self.mode in ("vector", "hybrid"), "use_keyword": self.mode in ("keyword", "hybrid"),
                 })
-            rows = await cur.fetchall()
-            if self.names is None:
-                await cur.execute(NAMES_SQL)
-                self.names = Names(await cur.fetchall())
+            rows = only_lines(await cur.fetchall(), lines)
 
             if rows:
                 found.best_similarity = round(max(r["similarity"] for r in rows), 3)
