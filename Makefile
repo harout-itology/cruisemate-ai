@@ -1,6 +1,9 @@
 .DEFAULT_GOAL := help
 # Run one target at a time, in the order given: `make chunk embed load` relies on it.
 .NOTPARALLEL:
+# api/ and ingest/ each have their own uv environment. A shell with one of them
+# activated would make uv warn in the other, so recipes never inherit it.
+unexport VIRTUAL_ENV
 .PHONY: help install restart stop logs geoip tunnel chunk embed load test migrate
 
 help: ## Show the available commands
