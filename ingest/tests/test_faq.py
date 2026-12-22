@@ -66,3 +66,20 @@ def test_chunks_carry_title_and_stay_under_the_limit():
     # The repeated section is dropped, so ids are unique and the count did not double.
     assert len({c.id for c in out}) == len(out)
     assert out[0].source_url == "https://example.com/faq"
+
+
+def test_a_cell_spanning_rows_is_repeated_in_each_row():
+    table = ("<h4>Cancellation charges?</h4><table>"
+             "<tr><th>Cruise length</th><th>Days to sailing</th><th>Charge</th></tr>"
+             '<tr><td rowspan="2">1–4 nights</td><td>75+ days</td><td>None</td></tr>'
+             "<tr><td>74–61 days</td><td>50%</td></tr>"
+             '<tr><td>6+ nights</td><td>120+ days</td><td rowspan="2">None</td></tr>'
+             "<tr><td>6+ nights</td><td>119–90 days</td></tr>"
+             "</table>")
+    assert by_question(page(table))["Cancellation charges?"] == [
+        "Cruise length | Days to sailing | Charge",
+        "1–4 nights | 75+ days | None",
+        "1–4 nights | 74–61 days | 50%",
+        "6+ nights | 120+ days | None",
+        "6+ nights | 119–90 days | None",
+    ]

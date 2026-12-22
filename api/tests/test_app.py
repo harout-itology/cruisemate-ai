@@ -11,7 +11,7 @@ from cruisemate_api.app import choices, client_ip, create_app, estimate_tokens, 
 from cruisemate_api.guests import Guest
 from cruisemate_api.llm import (Answer, Turn, Usage, cited, language_ok, links, messages, needs_english,
                                 question_language, with_sources)
-from cruisemate_api.search import Names, Chunk, Found, needs_link, search_text
+from cruisemate_api.search import Names, Chunk, Found, join_parts, needs_link, one_per_answer, search_text
 from cruisemate_api.settings import load_limits
 from cruisemate_api.store import Refused
 
@@ -340,6 +340,10 @@ SHIPS = {"kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
     ("What stateroom categories does Carnival have?", None),
     ("What is the difference between cabin categories?", None),
     ("Where does the Carnival cruise on March 5 stop?", None),
+    # 8. A line's own policy is the same on every ship: no ships to pick.
+    ("What is Carnival's cancellation policy?", None),
+    ("Can I get a refund from Carnival?", None),
+    ("What is the cancellation policy?", LINES),
     # A follow-up: the latest question counts, the previous one only fills in a missing name.
     ("What is Carnival?\nAnd the wifi?", SHIPS),
     ("How big is Carnival Ship 2?\nAnd the wifi?", None),
@@ -495,3 +499,32 @@ async def test_english_is_not_translated():
 def test_the_questions_language_is_guessed_and_non_english_is_translated(text, lang):
     assert question_language(text) == lang
     assert needs_english(text) is (lang != "en")
+
+
+def faq(part, parts, title="RC FAQ: Refunds", source="rc.html", similarity=0.8):
+    return {"id": f"{title}-{part}", "kind": "faq", "title": title, "source_key": source,
+            "part": part, "parts": parts, "similarity": similarity, "text": f"{title}\n\npart {part}"}
+
+
+def test_a_split_faq_answer_is_sent_once_with_all_its_parts():
+    other = {"id": "deck", "kind": "deck_plan", "title": "Deck 5", "part": None, "parts": None}
+    rows = one_per_answer([faq(3, 4), other, faq(1, 4)])
+    assert [r["id"] for r in rows] == ["RC FAQ: Refunds-3", "deck"]
+    assert rows[0]["wanted"] == {1, 2, 3, 4} and "wanted" not in rows[1]
+
+
+def test_a_long_faq_answer_brings_only_the_parts_next_to_the_one_found():
+    assert one_per_answer([faq(1, 9)])[0]["wanted"] == {1, 2}
+    assert one_per_answer([faq(5, 9), faq(9, 9)])[0]["wanted"] == {4, 5, 6, 8, 9}
+
+
+def test_parts_are_joined_in_order_without_the_overlap_and_gaps_are_marked():
+    t = "RC FAQ: Refunds"
+    texts = {2: f"{t}\n\nb\nc\nd", 1: f"{t}\n\na\nb\nc", 4: f"{t}\n\nz"}
+    assert join_parts(t, texts) == f"{t}\n\na\nb\nc\nd\n...\nz"
+
+
+def test_emma_is_told_todays_date():
+    from datetime import date
+    from cruisemate_api.llm import system_prompt
+    assert system_prompt(date(2026, 12, 22)).endswith("Today's date is December 22, 2026.")
