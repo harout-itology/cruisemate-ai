@@ -35,7 +35,7 @@ class Chunk:
     text: str
     url: str | None
     similarity: float  # cosine similarity of meaning, 0 to 1
-    kind: str = ""                # faq, deck_plan, ship, cruise_line, about or policy
+    kind: str = ""                # faq, deck_plan, ship, port, cruise_line, about, policy or category
     ship_name: str | None = None  # ship and deck_plan passages
     line_name: str | None = None
     line_url: str | None = None   # the cruise line's home page
@@ -117,8 +117,11 @@ SELECT 'line', name, website, NULL, NULL, 0 FROM cruise_lines WHERE website IS N
 ORDER BY kind, passages DESC, name
 """
 MAX_CHOICES = 6
-# Questions about decks or cabins are answered directly, with nothing to choose from.
-DECKS_AND_CABINS = re.compile(r"\b(decks?|cabins?|staterooms?|suites?|balcon(y|ies))\b", re.IGNORECASE)
+# Questions about decks, cabins, stateroom categories or ports are answered directly,
+# with nothing to choose from.
+ANSWERED_DIRECTLY = re.compile(
+    r"\b(decks?|cabins?|staterooms?|suites?|categor(y|ies)|balcon(y|ies)|(home\s?)?ports?|harbou?rs?|terminals?|(dis)?embarkation)\b",
+    re.IGNORECASE)
 # A specific sailing: a word for a trip together with a date.
 _TRIP = re.compile(r"\b(sail(s|ing|ings)?|cruises?|voyages?|itinerar(y|ies)|depart(s|ing|ure|ures)?|leav(es|ing))\b", re.IGNORECASE)
 _MONTH = r"(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)"
@@ -173,7 +176,7 @@ class Names:
     def choices(self, text: str, on_topic: bool) -> dict | None:
         """What to offer under the answer: the cruise lines for a general question or
         one about a line CruiseMate doesn't cover, a line's ships for a question about
-        that line, and nothing for a ship, decks, cabins or a specific sailing.
+        that line, and nothing for a ship, decks, cabins, ports or a specific sailing.
         `text` may start with the previous question: it counts only when the latest
         one names nothing. `on_topic`: search found passages, so it is not a "hi"."""
         latest = text.strip().rsplit("\n", 1)[-1]
@@ -185,7 +188,7 @@ class Names:
             return None
         line = next((n["name"] for n in named if n["kind"] == "line"), None)
         other = not line and OTHER_LINES.search(about)
-        if not other and (DECKS_AND_CABINS.search(latest) or specific_sailing(latest)):
+        if not other and (ANSWERED_DIRECTLY.search(latest) or specific_sailing(latest)):
             return None
         if not (line or other or on_topic):
             return None

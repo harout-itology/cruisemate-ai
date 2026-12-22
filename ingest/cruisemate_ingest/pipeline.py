@@ -8,13 +8,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import decks, faq, guides, tables
+from . import decks, faq, guides, ports, ships, tables
 from .chunking import ENCODING, MAX_TOKENS, OVERLAP_TOKENS, Chunk
 from .source import OUTPUT_PREFIX, Bucket
 
 log = logging.getLogger(__name__)
 
-CHUNKER_VERSION = "1"
+CHUNKER_VERSION = "4"
 
 LINES_KEY = "Cruise-Lines.csv"
 SHIPS_KEY = "Cruise-Ships.csv"
@@ -22,6 +22,8 @@ PORTS_KEY = "Cruise-Ports.csv"
 _FAQ_KEY = re.compile(r"^([A-Z]{2,5})/\1-FAQs\.html?$")
 _DECK_KEY = re.compile(r"^([A-Z]{2,5})/Decks/(.+)-deck-plans\.pdf$")
 _GUIDE_KEY = re.compile(rf"^([A-Z]{{2,5}})/[^/]+-({'|'.join(guides.TYPES)})\.md$")
+_SHIP_KEY = re.compile(r"^([A-Z]{2,5})/Ships/([^/]+)\.md$")
+_PORT_KEY = re.compile(r"^([A-Z]{2,5})/ports-[^/]+\.json$")
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -49,9 +51,12 @@ def run(bucket: Bucket, out_dir: Path, *, upload: bool) -> dict:
         ship_by_slug.setdefault(s["website"].rstrip("/").rsplit("/", 1)[-1], s)
 
     chunks: list[Chunk] = []
-    report: dict = {"faq": {}, "deck_plans": {}, "guides": {}, "ignored_keys": [], "pdfs_without_ship_row": []}
+    report: dict = {"faq": {}, "deck_plans": {}, "guides": {}, "ship_pages": {}, "ports": {}, "ignored_keys": [],
+                    "pdfs_without_ship_row": [], "ship_pages_without_ship_row": [], "ships_without_ship_page": []}
     deck_pages: dict[str, int] = {}
     cabin_rows: list[dict] = []
+    ship_pages: dict[str, list[dict]] = {}  # line code -> its pages, chunked together to find shared text
+    port_files: dict[str, tuple[str, dict]] = {}  # line code -> (key, file), chunked after all are read
 
     for key in keys:
         if m := _FAQ_KEY.match(key):
@@ -96,10 +101,40 @@ def run(bucket: Bucket, out_dir: Path, *, upload: bool) -> dict:
             report["guides"][key] = len(found)
             chunks.extend(found)
             log.info("%s: %d chunks", key, len(found))
+        elif m := _SHIP_KEY.match(key):
+            code, name = m.groups()
+            ship = ship_by_slug.get(name)
+            if ship is None:
+                report["ship_pages_without_ship_row"].append(key)
+            ship_pages.setdefault(code, []).append(
+                {"key": key, "markdown": bucket.read(key).decode("utf-8", errors="replace"), "ship": ship}
+            )
+        elif m := _PORT_KEY.match(key):
+            if m.group(1) in port_files:
+                raise SystemExit(f"two port files for {m.group(1)}: {port_files[m.group(1)][0]} and {key}")
+            port_files[m.group(1)] = (key, json.loads(bucket.read(key).decode("utf-8-sig")))
         elif key not in (LINES_KEY, SHIPS_KEY, PORTS_KEY):
             report["ignored_keys"].append(key)
             log.warning("%s: skipped, no rule for this file name", key)
     log.info("deck plans: %d chunks", sum(e["chunks"] for e in report["deck_plans"].values()))
+
+    for code, pages in ship_pages.items():
+        line = line_by_code.get(code, {})
+        found = ships.chunks(pages, line_code=code, line_name=line.get("name", code), line_url=line.get("website") or None)
+        report["ship_pages"][code] = {"pages": len(pages), "chunks": len(found), "shared": sum("ship_name" not in c.metadata for c in found)}
+        chunks.extend(found)
+        log.info("%s ship pages: %d chunks from %d pages", code, len(found), len(pages))
+    with_page = {p["ship"]["ship_id"] for pages in ship_pages.values() for p in pages if p["ship"]}
+    report["ships_without_ship_page"] = [s["name"] for s in ship_rows if s["ship_id"] not in with_page]
+
+    # Carnival and Princess name ports by web address: the other files spell them out.
+    names = ports.known_names({code: data for code, (_, data) in port_files.items()}, [p["name"] for p in port_rows])
+    for code, (key, data) in sorted(port_files.items()):
+        line = line_by_code.get(code, {})
+        found = ports.chunks(data, source_key=key, line_code=code, line_name=line.get("name", code), names=names)
+        report["ports"][code] = {"ports": len({c.metadata["port_name"] for c in found}), "chunks": len(found)}
+        chunks.extend(found)
+        log.info("%s: %d chunks", key, len(found))
 
     chunks.extend(tables.chunks(line_rows, ship_rows, deck_pages, lines_key=LINES_KEY, ships_key=SHIPS_KEY))
 

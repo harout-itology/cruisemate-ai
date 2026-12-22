@@ -51,5 +51,31 @@ def test_long_sections_are_split():
 def test_which_files_are_guides():
     assert _GUIDE_KEY.match("CCL/carnival-about-us.md").groups() == ("CCL", "about-us")
     assert _GUIDE_KEY.match("HAL/holland-america-safety-security.md").groups() == ("HAL", "safety-security")
+    assert _GUIDE_KEY.match("RCC/royal-caribbean-staterooms.md").groups() == ("RCC", "staterooms")
     assert not _GUIDE_KEY.match("CCL/notes.md")
     assert not _GUIDE_KEY.match("carnival-about-us.md")
+
+
+STATEROOMS = """# Test Cruises – stateroom categories by ship class
+
+## Test Cruises – which ship is in which class
+
+- **Excel class**: Mardi Gras, Test Celebration
+
+## Test Cruises (TST) – Excel class – Suites
+
+Ships: Mardi Gras, Test Celebration.
+
+- **Excel Aft Suite** (code LS): 463 sq ft + 398 sq ft balcony; sleeps up to 5.
+"""
+
+
+def test_stateroom_files_become_category_chunks_without_repeating_the_line():
+    classes, suites = _chunks(STATEROOMS, "staterooms")
+    assert classes.kind == "category" and suites.kind == "category"
+    # Headings repeat the line's name (with or without a short form): the title does not.
+    assert classes.title == "Test Cruises Stateroom Categories: which ship is in which class"
+    assert suites.title == "Test Cruises Stateroom Categories: Excel class – Suites"
+    assert suites.text.endswith("sleeps up to 5.")
+    # The raw headings stay in the metadata, and the ids are built from them.
+    assert suites.metadata["section_path"] == ["Test Cruises (TST) – Excel class – Suites"]

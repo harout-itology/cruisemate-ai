@@ -59,7 +59,7 @@ def guest(ip, device="desktop", os="windows", country=None):
 async def store():
     with psycopg.connect(URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS chat_answers, guests")
-        for name in ("0004_chat_answers.sql", "0005_guests.sql"):
+        for name in ("0003_chat_answers.sql", "0002_guests.sql"):
             conn.execute((MIGRATIONS / name).read_text().split("-- migrate:up")[1].split("-- migrate:down")[0])
     pool = AsyncConnectionPool(URL, min_size=1, max_size=4, open=False)
     await pool.open()

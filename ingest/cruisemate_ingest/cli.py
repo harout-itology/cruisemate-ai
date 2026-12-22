@@ -30,7 +30,8 @@ def main() -> None:
 
     bucket = Bucket(args.bucket, args.region, args.data_dir / "raw")
     manifest = run(bucket, args.data_dir / "processed", upload=args.upload)
-    summary = {k: manifest[k] for k in ("chunks", "chunks_by_kind", "tokens", "tables", "faq", "deck_plans", "guides", "ignored_keys", "pdfs_without_ship_row")}
+    summary = {k: manifest[k] for k in ("chunks", "chunks_by_kind", "tokens", "tables", "faq", "deck_plans", "guides", "ship_pages", "ports", "ignored_keys",
+                                        "pdfs_without_ship_row", "ship_pages_without_ship_row", "ships_without_ship_page")}
     print(json.dumps(summary, indent=2))
     print(f"Results: {args.data_dir / 'processed'}")
 

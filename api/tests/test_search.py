@@ -41,7 +41,7 @@ CHUNKS = [
 async def pool():
     with psycopg.connect(URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS chunks, cabins, ports, ships, cruise_lines")
-        for name in ("0001_extensions.sql", "0002_lookup_tables.sql", "0003_chunks.sql"):
+        for name in ("0001_extensions.sql", "0004_lookup_tables.sql", "0005_chunks.sql"):
             conn.execute(up(name))
         conn.execute("INSERT INTO cruise_lines VALUES ('22', 'RCC', 'Royal Caribbean', 'https://rc.example'), "
                      "('15', 'HAL', 'Holland America Line', 'https://hal.example')")
@@ -112,5 +112,7 @@ async def test_offers_the_lines_or_the_best_covered_ships_of_a_line_asked_about(
     assert topic.choices == line.choices and topic.named == []
     ship = await search(pool, vector(1, 0.1)).find("Deck 10 on Icon of the Seas?")
     assert ship.choices is None
+    port = await search(pool, vector(0.1, 1)).find("Which port does Royal Caribbean use in Miami?")
+    assert port.choices is None
     greeting = await search(pool, vector(0, 0, 0, 1)).find("Hi")
     assert greeting.choices is None
