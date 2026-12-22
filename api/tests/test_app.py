@@ -9,7 +9,8 @@ import pytest
 
 from cruisemate_api.app import choices, client_ip, create_app, estimate_tokens, hash_ip
 from cruisemate_api.guests import Guest
-from cruisemate_api.llm import Answer, Turn, Usage, cited, language_ok, links, messages, needs_english, with_sources
+from cruisemate_api.llm import (Answer, Turn, Usage, cited, language_ok, links, messages, needs_english,
+                                question_language, with_sources)
 from cruisemate_api.search import Names, Chunk, Found, needs_link, search_text
 from cruisemate_api.settings import load_limits
 from cruisemate_api.store import Refused
@@ -336,6 +337,8 @@ SHIPS = {"kind": "ship", "names": [f"Carnival Ship {i}" for i in range(1, 7)]}
     ("Which deck has the pool?", None),
     ("What cabins does Carnival have?", None),
     ("What is a balcony stateroom?", None),
+    ("What stateroom categories does Carnival have?", None),
+    ("What is the difference between cabin categories?", None),
     ("Where does the Carnival cruise on March 5 stop?", None),
     # A follow-up: the latest question counts, the previous one only fills in a missing name.
     ("What is Carnival?\nAnd the wifi?", SHIPS),
@@ -373,6 +376,10 @@ def test_a_choice_asks_the_question_again_naming_it():
     ships = choices("What should I pack? (Carnival Cruise Line)", {"kind": "ship", "names": ["Carnival Ship 1"]})
     assert ships["options"][0]["question"] == "What should I pack? (Carnival Ship 1)"
     assert choices("Что взять с собой?", offered)["prompt"].startswith("Выберите")
+    # The prompt follows the question's language: Arabic, Armenian and German too.
+    assert choices("ماذا يجب أن أحزم؟", offered)["prompt"].startswith("اختر")
+    assert choices("Ի՞նչ վերցնեմ հետս", offered)["prompt"].startswith("Ընտրեք")
+    assert choices("Was soll ich einpacken?", offered)["prompt"].startswith("Wählen")
 
 
 async def test_the_choices_come_with_the_answer():
@@ -439,19 +446,21 @@ def test_the_api_stops_on_a_price_that_is_not_a_number():
     ("Which deck has the spa?", True),
     ("На какой палубе спа?", True),
     ("Café on Wonder of the Seas — deck 5? 🚢", True),
-    ("ما هو تدريب السلامة؟", False),
-    ("Ի՞նչ է muster drill-ը", False),
+    ("Welche Kabinen gibt es auf der Carnival Celebration?", True),
+    ("ما هو تدريب السلامة؟", True),
+    ("Ի՞նչ է muster drill-ը", True),
     ("Which deck 有 the spa?", False),
+    ("Ποιο κατάστρωμα έχει το σπα;", False),
 ])
-def test_only_english_and_russian_letters_pass(text, ok):
+def test_only_the_supported_scripts_pass(text, ok):
     assert language_ok(text) is ok
 
 
 async def test_other_languages_are_refused_before_any_cost():
     store, model = FakeStore(), FakeModel()
     async with client(store, model) as c:
-        r = await c.post("/api/chat", json={"question": "Ի՞նչ է muster drill-ը"})
-    assert r.status_code == 422 and "English or Russian" in r.json()["message"]
+        r = await c.post("/api/chat", json={"question": "スパは何階ですか？"})
+    assert r.status_code == 422 and "English, Russian, Arabic, Armenian or German" in r.json()["message"]
     assert store.reserved == [] and model.calls == []
 
 
@@ -472,3 +481,17 @@ async def test_english_is_not_translated():
         await c.post("/api/chat", json={"question": "Which deck has the spa?"})
     assert not hasattr(model, "translated") and search.texts == ["Which deck has the spa?"]
     assert needs_english("Which deck?") is False and needs_english("Какая палуба?") is True
+
+
+@pytest.mark.parametrize("text, lang", [
+    ("Which deck has the spa?", "en"),
+    ("На какой палубе спа?", "ru"),
+    ("في أي طابق يوجد السبا؟", "ar"),
+    ("Ո՞ր տախտակամածին է սպա-ն", "hy"),
+    ("Welches Deck hat das Spa?", "de"),
+    ("Größte Schiffe?", "de"),  # no common word, but ö and ß are German letters
+    ("Mardi Gras decks", "en"),  # no German hint: searched as written
+])
+def test_the_questions_language_is_guessed_and_non_english_is_translated(text, lang):
+    assert question_language(text) == lang
+    assert needs_english(text) is (lang != "en")

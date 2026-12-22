@@ -28,16 +28,16 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .guests import Country, Guest, device
-from .llm import (CYRILLIC, SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
-                  language_ok, links, needs_english)
+from .llm import (SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
+                  language_ok, links, needs_english, question_language)
 from .search import Found, Search, search_text
 from .settings import Limits
 from .store import Refused, Store
 
 log = logging.getLogger("cruisemate.api")
 
-ONLY_ENGLISH_AND_RUSSIAN = ("Please ask in English or Russian. "
-                            "Пожалуйста, задайте вопрос на английском или русском.")
+SUPPORTED_LANGUAGES_ONLY = ("Please ask in English, Russian, Arabic, Armenian or German. "
+                            "Пожалуйста, задайте вопрос на одном из этих языков.")
 HISTORY_ANSWER_MAX_CHARS = 4000  # an answer is at most a few hundred tokens
 CHUNK_MAX_TOKENS = 500  # the ingestion's largest chunk; used to reserve budget for the sources
 
@@ -84,10 +84,16 @@ def refuse(status: int, message: str) -> JSONResponse:
 
 
 CHOOSE = {
-    ("line", False): "Choose a cruise line for a more accurate answer:",
-    ("ship", False): "Choose a ship for a more accurate answer:",
-    ("line", True): "Выберите круизную компанию для более точного ответа:",
-    ("ship", True): "Выберите лайнер для более точного ответа:",
+    ("line", "en"): "Choose a cruise line for a more accurate answer:",
+    ("ship", "en"): "Choose a ship for a more accurate answer:",
+    ("line", "ru"): "Выберите круизную компанию для более точного ответа:",
+    ("ship", "ru"): "Выберите лайнер для более точного ответа:",
+    ("line", "ar"): "اختر شركة رحلات بحرية للحصول على إجابة أدق:",
+    ("ship", "ar"): "اختر سفينة للحصول على إجابة أدق:",
+    ("line", "hy"): "Ընտրեք կրուիզային ընկերություն՝ ավելի ճշգրիտ պատասխանի համար.",
+    ("ship", "hy"): "Ընտրեք նավ՝ ավելի ճշգրիտ պատասխանի համար.",
+    ("line", "de"): "Wählen Sie eine Reederei für eine genauere Antwort:",
+    ("ship", "de"): "Wählen Sie ein Schiff für eine genauere Antwort:",
 }
 CHOSEN = re.compile(r"\s*\([^()]*\)\s*$")  # the " (Carnival Cruise Line)" a choice added
 
@@ -96,7 +102,7 @@ def choices(question: str, offered: dict) -> dict:
     """The lines or ships to choose from, each with the question it asks: the
     visitor's question again, naming the choice, so search and Claude see both."""
     base = CHOSEN.sub("", question) or question
-    return {"prompt": CHOOSE[offered["kind"], bool(CYRILLIC.search(question))],
+    return {"prompt": CHOOSE[offered["kind"], question_language(question)],
             "options": [{"name": name, "question": f"{base} ({name})"} for name in offered["names"]]}
 
 
@@ -124,7 +130,7 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
         if len(question) > limits.question_max_chars:
             return refuse(422, f"Please shorten your question to {limits.question_max_chars} characters.")
         if not language_ok(question):
-            return refuse(422, ONLY_ENGLISH_AND_RUSSIAN)
+            return refuse(422, SUPPORTED_LANGUAGES_ONLY)
         history = [Turn(t.question, t.answer) for t in body.history[-limits.history_max_turns:]] \
             if limits.history_max_turns else []
         if in_flight >= limits.concurrent_answers + limits.queue_size:

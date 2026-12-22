@@ -2,7 +2,10 @@
   "default": "en",
   "languages": {
     "en": { "name": "English", "short": "EN", "html": "en-US", "script": "Latin" },
-    "ru": { "name": "Русский", "short": "RU", "html": "ru", "script": "Cyrillic" }
+    "ru": { "name": "Русский", "short": "RU", "html": "ru", "script": "Cyrillic" },
+    "ar": { "name": "العربية", "short": "AR", "html": "ar", "script": "Arabic", "dir": "rtl" },
+    "hy": { "name": "Հայերեն", "short": "HY", "html": "hy", "script": "Armenian" },
+    "de": { "name": "Deutsch", "short": "DE", "html": "de", "script": "Latin" }
   },
   "keepAsIs": ["GitHub", "CruiseMate AI", "CruiseMate", "Harout", "Shift", "Enter"],
   "sameInEveryLanguage": ["ask.hint"]
