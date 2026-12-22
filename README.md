@@ -15,7 +15,8 @@ Browser ◄── the answer, word by word, then its sources ──┘
 
 - **Search:** the 20 closest chunks by meaning and the 20 best by keywords are merged (Reciprocal Rank Fusion). Only chunks close enough in meaning reach Claude, so "hi" gets no passages.
 - **Answers:** facts come only from the passages, cited as [1], [2]. If nothing answers the question, Emma says she doesn't have that information yet. Greetings, general cruise ideas and simple harmless questions need no passages; sensitive topics and long or creative off-topic requests are declined. The prompt is `SYSTEM_PROMPT` in `api/cruisemate_api/llm.py`.
-- **Choices:** a general question, or one about a line CruiseMate doesn't cover, offers the 6 cruise lines. A question about one of the 6 offers up to 6 of its ships. Ships, decks, cabins and specific sailings offer nothing.
+- **Choices:** a general question, or one about a line CruiseMate doesn't cover, offers the 6 cruise lines. A question about one of the 6 offers up to 6 of its ships. Ships, decks, cabins, stateroom categories, ports and specific sailings offer nothing.
+- **Languages:** the page and Emma speak English, Russian, Arabic, Armenian and German. The guides are in English, so a non-English question is translated before the search (German is spotted by its own letters and words; a short German question without them is searched as written).
 - **Links:** only questions about booking or a specific sailing link the official website.
 - **Limits and budget:** per-IP limits and a daily, weekly and monthly budget, all in `api/limits.yaml`. Each answer reserves its maximum cost first, so the budget can't be overrun.
 - **Privacy:** questions, answers and real IPs are never stored. The `guests` table has one row per hashed IP and device (type and system) with its country, questions and total cost, deleted 12 months after the last visit; the country comes from a local file, so no IP is sent anywhere. The note for visitors is in the page's footer. The `chat_answers` table keeps a hashed IP (cleared after 2 days), tokens, cost and the 👍/👎 rating (deleted after 35 days).
@@ -61,7 +62,7 @@ Then open http://localhost. After editing files in `web/`, just refresh the brow
 
 ## Loading the guides
 
-The sources (cruise-line FAQ pages, about-us and safety guides in Markdown, deck-plan PDFs, CSVs) are in a private S3 bucket and are never committed. The first time:
+The sources (cruise-line FAQ pages, about-us, safety and stateroom-category guides and ship pages in Markdown, deck-plan PDFs, CSVs) are in a private S3 bucket and are never committed. The first time:
 
 ```sh
 make chunk                  # download from S3 and split into chunks
@@ -70,7 +71,7 @@ make migrate                # create the tables
 make load                   # put everything in the database
 ```
 
-After the sources change: `make chunk embed load`. Each step only redoes what changed. `make chunk` goes by file name and warns about any file it skips; guides must be named `<LINE>/<name>-about-us.md` or `<LINE>/<name>-safety-security.md`. `make load ARGS="--dry-run"` shows the changes without saving them.
+After the sources change: `make chunk embed load`. Each step only redoes what changed. `make chunk` goes by file name and warns about any file it skips; guides must be named `<LINE>/<name>-about-us.md`, `<LINE>/<name>-safety-security.md` or `<LINE>/<name>-staterooms.md` (the stateroom categories by ship class). Ship pages must be `<LINE>/Ships/<ship>.md`, named like the ship or the end of its web address; text that is the same on several ships is kept once, with the ships it applies to. `make load ARGS="--dry-run"` shows the changes without saving them.
 
 ## Database
 

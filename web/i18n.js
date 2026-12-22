@@ -4,6 +4,8 @@
    PAGE LANGUAGE. The texts live in locales/, one JSON file per language:
      locales/languages.json   the languages, the default, names kept as they are
      locales/en.json, ru.json  every text, by key
+   A visitor's first page is in their browser's language when we have it, else the
+   default; once they use the switcher, their choice is kept.
    To add a language: copy en.json to <code>.json, translate the values (never
    the keys), and add the language to languages.json. No code changes.
    `make test` checks every language has every text (i18n.test.mjs).
@@ -25,6 +27,11 @@ const i18n = (() => {
   const packs = {};
   let languages = {}, fallback = "en", lang = "en";
 
+  /** The first of the visitor's browser languages the page has ("ru-RU" is "ru"). */
+  const deviceLanguage = () => (navigator.languages ?? [navigator.language])
+    .map((tag) => tag.toLowerCase().split("-")[0])
+    .find((code) => languages[code]);
+
   const load = async (code) => {
     if (!packs[code]) packs[code] = await (await fetch(`locales/${code}.json`)).json();
   };
@@ -33,7 +40,7 @@ const i18n = (() => {
     const registry = await (await fetch("locales/languages.json")).json();
     languages = registry.languages;
     fallback = registry.default;
-    lang = languages[saved.get()] ? saved.get() : fallback;
+    lang = languages[saved.get()] ? saved.get() : deviceLanguage() ?? fallback;
     await Promise.all([...new Set([fallback, lang])].map(load));
   })();
 
@@ -51,6 +58,7 @@ const i18n = (() => {
   /** Puts the page's language on everything index.html marks. */
   function apply(scope = document) {
     document.documentElement.lang = languages[lang]?.html ?? lang;
+    document.documentElement.dir = languages[lang]?.dir ?? "ltr"; // Arabic reads right to left
     document.title = t("page.title");
     for (const node of scope.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
     for (const node of scope.querySelectorAll("[data-i18n-ask]")) node.dataset.ask = t(node.dataset.i18nAsk);

@@ -3,7 +3,7 @@
   "skip": "Skip to the question box",
   "brand.label": "CruiseMate AI, home",
   "tagline": "Ask about cruise ships and cabins.",
-  "lang.label": "Switch the page to Russian",
+  "lang.label": "Change the page language",
   "lang.menu": "Language",
   "sound": "Sound",
   "sound.label": "Sound effects",
@@ -114,7 +114,7 @@
   "feedback.failed": "That did not go through. Please try again.",
   "emma.quips": [
     "Hi, I'm Emma. Ask me anything.",
-    "Ask me in English or Russian.",
+    "I speak English, Russian, Arabic, Armenian and German.",
     "Midship cabins sway the least.",
     "Aft is the back. Forward is the front.",
     "Pack a swimsuit in your carry-on.",
