@@ -206,16 +206,64 @@ function makeRenderer(target) {
   };
 }
 
-/* ---------- Emma's mouth: 0 = closed smile, 1 = wide open ---------- */
-function shapeMouth(scope, open) {
-  const y = (base, travel) => (base + travel * open).toFixed(1);
-  const parts = {
-    "m-in": `M-61 142C-42 153-18 159 0 158 18 159 42 153 61 142 50 ${y(158, 22)} 28 ${y(162, 36)} 0 ${y(162, 36)}-28 ${y(162, 36)}-50 ${y(158, 22)}-61 142z`,
-    "m-teeth": `M-52 147C-36 154-16 159 0 158 16 159 36 154 52 147 42 ${y(156, 13)} 24 ${y(160, 16)} 0 ${y(160, 16)}-24 ${y(160, 16)}-42 ${y(156, 13)}-52 147z`,
-    "m-low": `M-61 142C-48 ${y(157, 21)}-26 ${y(161, 34)} 0 ${y(161, 34)} 26 ${y(161, 34)} 48 ${y(157, 21)} 61 142 54 ${y(166, 22)} 34 ${y(188, 31)} 0 ${y(188, 31)}-34 ${y(188, 31)}-54 ${y(166, 22)}-61 142z`,
-    "m-shine": `M-18 ${y(171, 32)}C-6 ${y(174, 32)} 6 ${y(174, 32)} 18 ${y(171, 32)}`,
+/* ---------- Emma's clips ----------
+   Plays one clip at a time in `frame`, over the still photo already there. `rest`
+   is the clip to play when another ends (null: show the still photo). Searching,
+   talking and idle repeat until something else is asked for. */
+const LOOPING = new Set(["idle", "searching", "talking"]);
+function makeClips(frame, { rest }) {
+  const videos = {};
+  let playing = null, queued = null;
+
+  function video(name) {
+    if (!videos[name]) {
+      const v = Object.assign(document.createElement("video"),
+        { muted: true, playsInline: true, preload: "auto", disablePictureInPicture: true, src: `assets/emma/${name}.mp4` });
+      v.dataset.name = name;
+      v.setAttribute("aria-hidden", "true");
+      v.addEventListener("ended", () => {
+        if (v !== playing) return;
+        const next = queued ?? (LOOPING.has(name) ? name : rest);
+        if (next) play(next);
+        else { v.classList.remove("on"); playing = null; }
+      });
+      frame.append(v);
+      videos[name] = v;
+    }
+    return videos[name];
+  }
+
+  function play(name) {
+    queued = null;
+    const next = video(name);
+    next.currentTime = 0;
+    playing = next;
+    next.play().then(() => {
+      if (playing !== next) return;
+      next.classList.add("on");
+      for (const v of Object.values(videos)) if (v !== next) { v.classList.remove("on"); v.pause(); }
+    }).catch(() => {}); // no autoplay (power saving, old browser): the still photo stays
+  }
+
+  // Nothing plays while she is out of sight.
+  new IntersectionObserver(([entry]) => {
+    if (!playing) return;
+    if (entry.isIntersecting) playing.play().catch(() => {});
+    else playing.pause();
+  }).observe(frame);
+
+  return {
+    /** Load these clips now, so they start at once when first shown. */
+    warm(names) { if (!reducedMotion.matches && !navigator.connection?.saveData) names.forEach(video); },
+    show(name) {
+      if (reducedMotion.matches) return;
+      const current = playing?.dataset.name;
+      if (name === current) { queued = null; return; }
+      // Back to rest: let the clip finish first; the fade covers the change.
+      if (name === rest && current) { queued = name; return; }
+      play(name);
+    },
   };
-  for (const [name, d] of Object.entries(parts)) scope.querySelectorAll(`.${name}`).forEach((part) => part.setAttribute("d", d));
 }
 
 /* ---------- Page ---------- */
@@ -238,9 +286,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("sound").hidden = !canSound;
   $("sound").addEventListener("click", () => {
     $("sound").setAttribute("aria-checked", String(sound.toggle()));
-  });
-  document.querySelector(".p-ship").addEventListener("animationiteration", () => {
-    if (!request) sound.fx("horn"); // another ship sails into view
   });
 
   const emma = makeEmma();
@@ -273,7 +318,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!answer) { emma.set("talking"); emma.say(""); entry.start(); }
         answer += event.text;
         entry.draw(answer, false);
-        emma.speak();
       }
       if (!answer) throw new Error("The answer was empty");
     } catch (error) {
@@ -327,12 +371,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function makeEntry(question) {
     const face = emma.face();
-    const body = el("div", { className: "md" });
+    // dir="auto": an answer keeps its own direction, so English under the Arabic page still reads left to right.
+    const body = el("div", { className: "md", dir: "auto" });
     const waiting = el("div", { className: "waiting" });
     waiting.innerHTML = '<svg viewBox="0 0 60 20" aria-hidden="true"><path d="M-10 10q5-7 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0"/></svg><span></span>';
     waiting.querySelector("span").textContent = t("chat.checking");
     body.append(waiting);
-    const article = el("article", {}, el("h3", {}, question), el("div", { className: "reply" }, face, body));
+    const article = el("article", {}, el("h3", { dir: "auto" }, question), el("div", { className: "reply" }, face, body));
     article.setAttribute("aria-busy", "true");
     const node = el("li", { className: "qa live" }, article);
     const draw = makeRenderer(body);
@@ -343,7 +388,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       finish(answer, { stopped, final, problem, retry }) {
         waiting.remove();
         node.classList.remove("live", "streaming");
-        node.dataset.emma = "idle";
         article.setAttribute("aria-busy", "false");
         if (answer) draw(answer, true);
         if (stopped) body.append(el("p", { className: "note" }, t("chat.stoppedNote")));
@@ -445,16 +489,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   /* Language: with two, a button offering the other one ("Русский"); with more, a menu. */
   const codes = Object.keys(i18n.languages);
   let switcher = $("lang");
+  let picker = switcher;
   if (codes.length > 2) {
-    const menu = el("select", { className: "lang", id: "lang" });
+    // The pill shows only the short code ("EN"); the real menu lies invisibly on top
+    // of it, so a click opens the native list with the languages' full names.
+    const menu = el("select", { id: "lang" });
     for (const code of codes) menu.append(el("option", { value: code, lang: i18n.languages[code].html }, i18n.languages[code].name));
-    switcher.replaceWith(menu);
+    picker = el("span", { className: "lang lang-pick" }, el("span", { className: "lang-code" }), menu);
+    picker.firstChild.setAttribute("aria-hidden", "true");
+    switcher.replaceWith(picker);
     switcher = menu;
     switcher.addEventListener("change", () => switchTo(switcher.value));
   } else {
     switcher.addEventListener("click", () => switchTo(codes.find((code) => code !== i18n.lang)));
   }
-  switcher.hidden = codes.length < 2;
+  picker.hidden = codes.length < 2;
   showLanguage();
 
   async function switchTo(code) {
@@ -471,6 +520,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (switcher.tagName === "SELECT") {
       switcher.value = i18n.lang;
       switcher.setAttribute("aria-label", t("lang.menu"));
+      switcher.previousSibling.textContent = i18n.languages[i18n.lang].short;
     } else {
       const other = i18n.languages[codes.find((code) => code !== i18n.lang)];
       if (other) {
@@ -499,26 +549,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   /* Emma reacts to the question box */
-  const ruler = document.createElement("canvas").getContext("2d");
-  function watchCaret() {
-    const style = getComputedStyle(input);
-    ruler.font = `${style.fontSize} ${style.fontFamily}`;
-    const line = input.value.slice(0, input.selectionStart).split("\n").pop();
-    const width = input.clientWidth;
-    const x = (ruler.measureText(line).width % width) / width; // 0 = left edge, 1 = right edge
-    emma.look(x * 2 - 1, 1);
-  }
   input.addEventListener("input", () => {
     fitInput();
     sound.fx("type");
     if (request) return;
     emma.set("listening", 1800);
-    emma.nod();
-    watchCaret();
   });
-  input.addEventListener("focus", () => { if (!request) { emma.set("listening", 1500); watchCaret(); } });
+  input.addEventListener("focus", () => { if (!request) emma.set("listening", 1500); });
 
-  submit.addEventListener("pointerenter", () => { if (!request) { emma.set("ready"); emma.look(1, 1); } });
+  submit.addEventListener("pointerenter", () => { if (!request) emma.set("ready"); });
   submit.addEventListener("pointerleave", () => { if (!request) emma.set("idle"); });
   for (const button of document.querySelectorAll("[data-ask]")) {
     button.addEventListener("pointerenter", (event) => {
@@ -527,70 +566,37 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  /* ---------- Emma ---------- */
+  /* ---------- Emma ----------
+     One photo and one short clip per situation, in assets/emma/. Every clip starts
+     on that photo (idle, searching and the wave also end on it), so one can follow
+     another smoothly: a new situation fades its clip in at once, while going back
+     to idle waits for the playing clip to end. With reduced motion she stays a
+     still photo. */
   function makeEmma() {
-    const button = $("emma"), bubble = $("bubble"), full = $("full-emma"), body = document.body;
-    const nodder = $("emma-hero").querySelector(".emma-nod");
-    let state = "idle", backToIdle, hideBubble, closeMouth, quip = 0;
-    const REST = 0, SMILE = 0.42;
-    let mouth = REST, mouthGoal = REST, mouthFrame = 0;
-    const livePlaces = () => document.querySelectorAll(".stage, .qa.live");
-    function moveMouth(goal) {
-      mouthGoal = goal;
-      if (reducedMotion.matches) { mouth = goal; livePlaces().forEach((p) => shapeMouth(p, mouth)); return; }
-      if (!mouthFrame) mouthFrame = requestAnimationFrame(mouthStep);
-    }
-    function mouthStep() {
-      mouth += (mouthGoal - mouth) * 0.32;
-      if (Math.abs(mouthGoal - mouth) < 0.01) mouth = mouthGoal;
-      livePlaces().forEach((p) => shapeMouth(p, mouth));
-      mouthFrame = mouth === mouthGoal ? 0 : requestAnimationFrame(mouthStep);
-    }
-    shapeMouth(document, REST);
+    const button = $("emma"), bubble = $("bubble"), stage = button.closest(".stage"), full = $("full-emma");
+    const CLIP = { idle: "idle", listening: "listening", ready: "listening", searching: "searching",
+                   talking: "talking", delight: "delight", sorry: "sorry" };
+    let state = "idle", backToIdle, hideBubble, quip = 0;
+    const hero = makeClips($("emma-hero"), { rest: "idle" });
+    hero.show("idle");
+    addEventListener("load", () => setTimeout(() => hero.warm(Object.values(CLIP)), 1500), { once: true });
 
-    // The full figure reuses the same drawing.
-    full.append(portrait($("emma-figure"), "0 0 360 860"));
-    full.addEventListener("pointerenter", () => { full.dataset.emma = "delight"; shapeMouth(full, SMILE); sound.fx("delight"); });
-    full.addEventListener("pointerleave", () => { full.dataset.emma = "idle"; shapeMouth(full, REST); });
-
-    function portrait(source, viewBox, offset = "0 0") {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", viewBox);
-      svg.setAttribute("aria-hidden", "true");
-      const copy = source.cloneNode(true);
-      copy.removeAttribute("id");
-      if (offset !== "0 0") copy.setAttribute("transform", `translate(${offset})`);
-      svg.append(copy);
-      return svg;
-    }
+    // The cruise basics figure: the photo, waving hello on hover.
+    const figure = el("span", { className: "figure-frame" },
+      el("img", { src: "assets/emma/emma.jpg", alt: "", width: 720, height: 720, loading: "lazy" }));
+    full.append(figure);
+    const waver = makeClips(figure, { rest: null });
+    full.addEventListener("pointerenter", () => { waver.show("delight"); sound.fx("delight"); });
 
     const api = {
-      /** Change pose. With `ms`, drift back to idle afterwards. */
+      /** Change situation. With `ms`, drift back to idle afterwards. */
       set(next, ms) {
         clearTimeout(backToIdle);
         if (next !== state) sound.pose(next);
         state = next;
-        // She is in two places at once: above the question box and beside the live answer.
-        for (const place of livePlaces()) place.dataset.emma = state;
-        moveMouth(state === "delight" ? SMILE : state === "talking" && reducedMotion.matches ? 0.35 : REST);
-        if (state === "idle") api.look(0, 0);
+        stage.dataset.emma = state;
+        hero.show(CLIP[state] ?? "idle");
         if (ms) backToIdle = setTimeout(() => api.set("idle"), ms);
-      },
-      /** x and y from -1 to 1. */
-      look(x, y) {
-        body.style.setProperty("--look-x", `${(x * 6).toFixed(1)}px`);
-        body.style.setProperty("--look-y", `${(y * 5).toFixed(1)}px`);
-      },
-      /** One mouth movement per streamed chunk, closing if the stream pauses. */
-      speak() {
-        if (reducedMotion.matches) return;
-        moveMouth(0.1 + Math.random() * 0.45);
-        clearTimeout(closeMouth);
-        closeMouth = setTimeout(() => { if (state === "talking") moveMouth(REST); }, 180);
-      },
-      nod() {
-        if (reducedMotion.matches) return;
-        nodder.animate([{ transform: "none" }, { transform: "translateY(1.5px) rotate(.6deg)" }, { transform: "none" }], { duration: 170, easing: "ease-out" });
       },
       say(text, ms) {
         clearTimeout(hideBubble);
@@ -599,9 +605,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (text && ms) hideBubble = setTimeout(() => bubble.classList.remove("on"), ms);
       },
       face() {
-        const svg = portrait($("emma-face"), "0 0 560 560", "280 310");
-        svg.setAttribute("class", "face");
-        return svg;
+        return el("img", { className: "face", src: "assets/emma/face.jpg", alt: "", width: 112, height: 112 });
       },
     };
 
@@ -613,14 +617,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     button.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") greet(); });
     button.addEventListener("click", greet);
-
-    // When idle, her eyes follow the mouse.
-    document.addEventListener("pointermove", (event) => {
-      if (event.pointerType !== "mouse" || state !== "idle" || reducedMotion.matches) return;
-      const box = button.getBoundingClientRect();
-      const clamp = (n) => Math.max(-1, Math.min(1, n));
-      api.look(clamp((event.clientX - box.left - box.width / 2) / 400), clamp((event.clientY - box.top - box.height * 0.33) / 300));
-    }, { passive: true });
 
     return api;
   }
