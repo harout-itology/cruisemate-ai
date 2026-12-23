@@ -89,6 +89,7 @@ function makeSound() {
       tone(2093, { at: 0.72, length: 0.35, gain: 0.035 }); // the wink
     },
     sorry()     { tone(392, { length: 0.3, gain: 0.1 }); tone(311, { at: 0.2, length: 0.5, gain: 0.1 }); },
+    dislike()   { tone(440, { to: 330, length: 0.6, gain: 0.07, type: "triangle", attack: 0.05 }); }, // a soft sigh
   };
 
   function fx(name) {
