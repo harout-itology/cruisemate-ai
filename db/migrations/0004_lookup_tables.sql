@@ -1,4 +1,6 @@
 -- Exact facts from data/processed/tables/*.jsonl: cruise lines, ships, ports, cabins.
+-- ships.code is the 2 letters after the line code (HE in RCCHE, Hero of the Seas):
+-- unique within a line only (SU is Sun Princess and Norwegian Sun), and may be empty.
 
 -- migrate:up
 CREATE TABLE cruise_lines (
@@ -11,11 +13,13 @@ CREATE TABLE cruise_lines (
 CREATE TABLE ships (
     ship_id   text PRIMARY KEY,
     name      text NOT NULL,
+    code      text CHECK (code ~ '^[A-Z]{2}$'),
     slug      text,
     line_id   text NOT NULL REFERENCES cruise_lines (line_id),
     line_code text NOT NULL,
     line_name text,
-    website   text
+    website   text,
+    UNIQUE (line_id, code)
 );
 CREATE INDEX ships_line_id ON ships (line_id);
 

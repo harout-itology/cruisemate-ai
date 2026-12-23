@@ -41,7 +41,7 @@ class Table:
 # Parents first: rows are added in this order and deleted in the reverse.
 TABLES = (
     Table("cruise_lines", ("line_id",), ("line_id", "code", "name", "website")),
-    Table("ships", ("ship_id",), ("ship_id", "name", "slug", "line_id", "line_code", "line_name", "website")),
+    Table("ships", ("ship_id",), ("ship_id", "name", "code", "slug", "line_id", "line_code", "line_name", "website")),
     Table("ports", ("port_id",), ("port_id", "name", "country")),
     Table(
         "cabins",

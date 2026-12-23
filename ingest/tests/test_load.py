@@ -60,7 +60,7 @@ def conn():
 def tables(ships=("1", "2")):
     return {
         "cruise_lines": [{"line_id": "8", "code": "CCL", "name": "Carnival", "website": None}],
-        "ships": [{"ship_id": s, "name": f"Ship {s}", "slug": None, "line_id": "8", "line_code": "CCL",
+        "ships": [{"ship_id": s, "name": f"Ship {s}", "code": None, "slug": None, "line_id": "8", "line_code": "CCL",
                    "line_name": "Carnival", "website": None} for s in ships],
         "ports": [{"port_id": "p1", "name": "Miami", "country": "USA"}],
         "cabins": [{"ship_id": s, "cabin": "101", "page": 1, "page_deck": 1, "listed_on": "deck page",

@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from .guests import Country, Guest, device
 from .llm import (SYSTEM_PROMPT, TRANSLATE_MAX_TOKENS, TRANSLATE_PROMPT, Answer, Model, Turn, Usage, cited,
                   language_ok, links, needs_english, question_language)
+from .sailings import TOOL, Sailings
 from .search import Found, Search, search_text
 from .settings import Limits
 from .store import Refused, Store
@@ -40,6 +41,7 @@ SUPPORTED_LANGUAGES_ONLY = ("Please ask in English, Russian, Arabic, Armenian or
                             "Пожалуйста, задайте вопрос на одном из этих языков.")
 HISTORY_ANSWER_MAX_CHARS = 4000  # an answer is at most a few hundred tokens
 CHUNK_MAX_TOKENS = 500  # the ingestion's largest chunk; used to reserve budget for the sources
+SAILINGS_RESULT_TOKENS = 1500  # the most a sailing search's results take (3 sailings, in brief)
 
 
 class TurnIn(BaseModel):
@@ -107,7 +109,7 @@ def choices(question: str, offered: dict) -> dict:
 
 
 def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_secret: bytes,
-               lifespan=None, country: Country = lambda _ip: None) -> FastAPI:
+               lifespan=None, country: Country = lambda _ip: None, sailings: Sailings | None = None) -> FastAPI:
     app = FastAPI(title="CruiseMate AI chat", docs_url="/api/docs", openapi_url="/api/openapi.json",
                   redoc_url=None, lifespan=lifespan)
     slots = asyncio.Semaphore(limits.concurrent_answers)
@@ -138,7 +140,15 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
 
         texts = [SYSTEM_PROMPT, question, *(t.question + t.answer for t in history)]
         sources_tokens = limits.search_top_k * CHUNK_MAX_TOKENS
-        reserve_usd = limits.cost(estimate_tokens(*texts) + sources_tokens, limits.answer_max_tokens)
+        asked_tokens = estimate_tokens(*texts) + sources_tokens
+        if sailings:
+            # Claude may search sailings, then be asked again with the results.
+            asked_tokens += estimate_tokens(json.dumps(TOOL))
+            reserve_usd = (limits.cost(asked_tokens, limits.answer_max_tokens)
+                           + limits.cost(asked_tokens + limits.answer_max_tokens + SAILINGS_RESULT_TOKENS,
+                                         limits.answer_max_tokens))
+        else:
+            reserve_usd = limits.cost(asked_tokens, limits.answer_max_tokens)
         query = search_text(question, history[-1].question if history else None)
         if needs_english(query):
             reserve_usd += limits.cost(estimate_tokens(TRANSLATE_PROMPT, query), TRANSLATE_MAX_TOKENS)
@@ -168,15 +178,18 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                             english, translated = await model.to_english(query)
                         found = await search.find(english)
                         asked = True
-                        async for piece in model.stream(question, history, found.chunks, answer):
+                        async for piece in model.stream(question, history, found.chunks, answer, sailings=sailings):
                             text.append(piece)
                             yield sse({"text": piece})
                 if answer.usage.stop_reason == "refusal":
                     yield sse({"message": "Sorry, I can't help with that one. Try asking about ships, cabins or decks."}, "error")
                 else:
                     status = "done"
-                    done = {"answer_id": str(answer_id), "links": links(found.named)}
-                    if found.choices:
+                    # Sailing cards carry their own links, and need no line or ship to choose.
+                    done = {"answer_id": str(answer_id), "links": [] if answer.sailings else links(found.named)}
+                    if answer.sailings:
+                        done["sailings"] = answer.sailings
+                    elif found.choices:
                         done["choices"] = choices(question, found.choices)
                     yield sse(done, "done")
             except TimeoutError:
@@ -204,7 +217,8 @@ def create_app(limits: Limits, store: Store, model: Model, search: Search, ip_se
                     "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
                     "stop_reason": u.stop_reason, "cost_usd": str(cost) if cost is not None else None,
                     "translated": t.input_tokens is not None, "search_mode": limits.search_mode, "best_similarity": found.best_similarity,
-                    "sources_sent": len(found.chunks),
+                    "sources_sent": len(found.chunks), "sailing_searches": answer.searches,
+                    "sailings_shown": len(answer.sailings),
                     "sources_cited": len(cited("".join(text), len(found.chunks))),
                     "embed_ms": found.embed_ms, "search_ms": found.search_ms,
                     "seconds": round(time.monotonic() - started, 2),

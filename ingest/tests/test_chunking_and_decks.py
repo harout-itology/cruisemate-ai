@@ -72,4 +72,27 @@ def test_business_columns_never_leave_the_csv():
     for secret in ("fusionapi", "commission", "adults=2"):
         assert secret not in everything
     assert ship_rows[0]["line_code"] == "CCL"
+    assert ship_rows[0]["code"] is None
     assert "Deck plans are available (2 pages)." in out[1].text
+
+
+SHIPS_HEADER = b"website,shipname,shipid,linename,lineid,api,paxquerystring,type,shipcode\n"
+LINES_ROWS = [{"line_id": "22", "code": "RCC"}, {"line_id": "20", "code": "PCL"}, {"line_id": "17", "code": "NCL"}]
+
+
+def ship_csv(*rows):
+    return SHIPS_HEADER + b"".join(f"https://x,{n},{i},L,{l},api,q,cruise,{c}\n".encode() for n, i, l, c in rows)
+
+
+def test_ship_code_is_kept_and_may_repeat_across_lines():
+    rows = tables.ships(ship_csv(("Hero of the Seas", 7102, 22, "HE"), ("Sun Princess", 112, 20, "SU"),
+                                 ("Norwegian Sun", 100, 17, "SU"), ("New Ship", 9, 22, "")), LINES_ROWS)
+    assert [r["code"] for r in rows] == ["HE", "SU", "SU", None]
+
+
+def test_a_bad_or_repeated_ship_code_stops_the_run():
+    import pytest
+    with pytest.raises(ValueError, match="2 capital letters"):
+        tables.ships(ship_csv(("Hero of the Seas", 7102, 22, "RCCHE")), LINES_ROWS)
+    with pytest.raises(ValueError, match="on both"):
+        tables.ships(ship_csv(("Hero of the Seas", 7102, 22, "HE"), ("Other", 1, 22, "HE")), LINES_ROWS)

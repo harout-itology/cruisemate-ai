@@ -13,7 +13,9 @@ from .chunking import Chunk, stable_id
 
 # Columns kept. Everything else (commission, api, paxquerystring, type) is dropped.
 LINE_COLUMNS = {"linename": "name", "lineid": "line_id", "cruisecode": "code", "website": "website"}
-SHIP_COLUMNS = {"shipname": "name", "shipid": "ship_id", "lineid": "line_id", "linename": "line_name", "website": "website"}
+SHIP_COLUMNS = {
+    "shipname": "name", "shipid": "ship_id", "shipcode": "code", "lineid": "line_id", "linename": "line_name", "website": "website",
+}
 
 
 def _rows(data: bytes) -> list[dict]:
@@ -34,10 +36,19 @@ def lines(data: bytes) -> list[dict]:
 
 
 def ships(data: bytes, line_rows: list[dict]) -> list[dict]:
+    """shipcode is the 2 letters after the line code (HE in RCCHE, Hero of the Seas),
+    unique within a line. It may be empty until we know it."""
     code_by_id = {l["line_id"]: l["code"] for l in line_rows}
-    out = []
+    out, seen = [], {}
     for r in _rows(data):
         ship = _pick(r, SHIP_COLUMNS)
+        ship["code"] = ship["code"] or None
+        if ship["code"]:
+            if not re.fullmatch(r"[A-Z]{2}", ship["code"]):
+                raise ValueError(f"{ship['name']}: shipcode must be 2 capital letters, got {ship['code']!r}")
+            other = seen.setdefault((ship["line_id"], ship["code"]), ship["name"])
+            if other != ship["name"]:
+                raise ValueError(f"shipcode {ship['code']} is on both {other} and {ship['name']}")
         ship["line_code"] = code_by_id.get(ship["line_id"])
         ship["slug"] = slug(ship["name"])
         out.append(ship)

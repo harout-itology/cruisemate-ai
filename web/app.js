@@ -125,6 +125,17 @@ function safeUrl(href) {
     return ["https:", "http:"].includes(url.protocol) ? url : null;
   } catch { return null; }
 }
+/* Every link to another site says it came from CruiseMate, so the cruise lines'
+   analytics count our visitors. A utm_* value already in the address is kept. */
+const UTM = { utm_source: "cruisemate", utm_medium: "referral", utm_campaign: "emma_chat" };
+function tracked(url, content) {
+  if (url.origin === location.origin) return url;
+  const out = new URL(url);
+  for (const [key, value] of Object.entries({ ...UTM, utm_content: content })) {
+    if (!out.searchParams.has(key)) out.searchParams.set(key, value);
+  }
+  return out;
+}
 function inline(text) {
   const out = document.createDocumentFragment();
   let last = 0;
@@ -138,8 +149,8 @@ function inline(text) {
     } else if (href) {
       const url = safeUrl(href);
       if (!url) { out.append(label); continue; }
-      const link = el("a", { href: url.href }, inline(label));
-      if (url.origin !== location.origin) Object.assign(link, { target: "_blank", rel: "noopener noreferrer" });
+      const link = el("a", { href: tracked(url, "answer").href }, inline(label));
+      if (url.origin !== location.origin) Object.assign(link, { target: "_blank", rel: "noopener" });
       out.append(link);
     } else if (bold) out.append(el("strong", {}, inline(bold)));
     else if (italic) out.append(el("em", {}, inline(italic)));
@@ -292,7 +303,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const emma = makeEmma();
   let request = null; // AbortController while an answer is in progress
-  let turns = conversation.load(); // [{ question, answer, answer_id, links?, choices?, rating? }] of this chat, oldest first
+  let turns = conversation.load(); // [{ question, answer, answer_id, links?, sailings?, choices?, rating? }] of this chat, oldest first
 
   /* Asking */
   async function ask(question) {
@@ -333,7 +344,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     status.textContent = problem ? problem : stopped ? t("chat.stopped") : t("chat.says", { text: entry.text() });
 
     if (!failure && !stopped) {
-      turns.push({ question, answer, answer_id: final.answer_id, links: final.links, choices: final.choices });
+      turns.push({ question, answer, answer_id: final.answer_id, links: final.links, sailings: final.sailings,
+                   choices: final.choices });
       conversation.save(turns);
     }
     request = null;
@@ -371,9 +383,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     log.hidden = false;
     document.body.classList.add("has-chat");
     let entry;
-    for (const { question, answer, answer_id, links, choices, rating } of turns) {
+    for (const { question, answer, answer_id, links, sailings, choices, rating } of turns) {
       entry = makeEntry(question);
-      entry.finish(answer, { stopped: false, final: { answer_id, links, choices, rating }, problem: null });
+      entry.finish(answer, { stopped: false, final: { answer_id, links, sailings, choices, rating }, problem: null });
       log.append(entry.node);
     }
     emma.dock(entry.avatar);
@@ -414,6 +426,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           const src = safeUrl(url);
           if (src) body.append(el("figure", {}, el("img", { src: src.href, alt: caption }), el("figcaption", { className: "note" }, caption)));
         }
+        if (final.sailings?.length) body.append(sailingList(final.sailings));
         if (final.links?.length) body.append(linkList(final.links));
         if (final.choices?.options?.length) body.append(choiceList(final.choices));
         if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating, avatar));
@@ -464,6 +477,44 @@ document.addEventListener("DOMContentLoaded", async () => {
   }).observe(log);
   toBottom.addEventListener("click", () => { sound.fx("tap"); toLatest(); });
 
+  /** The sailings Emma found, as cards: ship photo, name, ship, dates, ports, the
+      "from" price and a Book link. Everything comes from the database as it is. */
+  function sailingList(sailings) {
+    const locale = i18n.languages[i18n.lang]?.html ?? i18n.lang;
+    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+    const date = (iso) => new Date(`${iso}T00:00:00Z`);
+    const list = el("ul", { className: "sailings" });
+    for (const s of sailings) {
+      if (!s?.name) continue;
+      const dates = day.formatRange ? day.formatRange(date(s.start), date(s.end)) : `${day.format(date(s.start))} – ${day.format(date(s.end))}`;
+      const stops = (s.itinerary ?? []).map(({ port, days }) =>
+        days === 2 ? `${port} (${t("sailing.overnight")})` : days > 2 ? `${port} (${t("sailing.nights", { n: days - 1 })})` : port);
+      const price = s.price
+        ? el("p", { className: "price" }, t("sailing.from", { price: usd.format(Number(s.price)) }),
+            s.per_night ? el("small", {}, " · ", t("sailing.perNight", { price: usd.format(Number(s.per_night)) })) : "")
+        : el("p", { className: "price none" }, t("sailing.noPrice"));
+      const text = el("div", { className: "sailing-text" },
+        el("h4", { dir: "auto" }, s.name),
+        el("p", { className: "meta", dir: "auto" }, [s.ship, s.line].filter(Boolean).join(" · ")),
+        el("p", { className: "meta" }, `${dates} · ${t("sailing.nights", { n: s.nights })}`),
+        stops.length ? el("p", { className: "route", dir: "ltr" }, stops.join(" → ")) : "",
+        price);
+      const link = (s.links ?? []).map((l) => ({ ...l, href: l.url && safeUrl(l.url) })).find((l) => l.href);
+      if (link) {
+        const label = link.kind === "book" ? t("sailing.book") : link.kind === "ship" ? t("sailing.ship") : t("sailing.line");
+        text.append(el("a", { className: "book", href: tracked(link.href, "sailing").href, target: "_blank", rel: "noopener" }, label, " ↗"));
+      }
+      const src = s.image && safeUrl(s.image);
+      const photo = src ? el("img", { src: src.href, alt: s.ship ?? "", loading: "lazy", decoding: "async" }) : null;
+      photo?.addEventListener("error", () => photo.remove());
+      list.append(el("li", { className: "sailing" }, photo ?? "", text));
+    }
+    // The cards follow the page's language, not the answer's: names and ports keep their own direction.
+    return el("div", { className: "sailing-cards", dir: document.documentElement.dir || "ltr" },
+      list, el("p", { className: "note" }, t("sailing.note")));
+  }
+
   /** "More: Icon of the Seas page ↗ · Royal Caribbean website ↗" */
   function linkList(links) {
     const list = el("ul");
@@ -471,7 +522,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const href = url && safeUrl(url);
       if (!href || !name) continue;
       const label = t(kind === "ship" ? "links.ship" : "links.line", { name });
-      list.append(el("li", {}, el("a", { href: href.href, target: "_blank", rel: "noopener noreferrer" }, label, " ↗")));
+      list.append(el("li", {}, el("a", { href: tracked(href, kind === "ship" ? "ship" : "line").href, target: "_blank", rel: "noopener" }, label, " ↗")));
     }
     return el("div", { className: "sources" }, t("links.more"), list);
   }
@@ -547,6 +598,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     fitInput();
     input.focus();
   });
+
+  /* Links written in the page itself, like GitHub in the footer. */
+  for (const a of document.querySelectorAll('a[href^="http"]')) a.href = tracked(new URL(a.href), "footer").href;
 
   /* Privacy: a popup over the page. A click outside it closes it too. */
   const privacy = $("privacy");
