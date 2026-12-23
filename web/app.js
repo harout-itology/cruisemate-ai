@@ -487,24 +487,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     const list = el("ul", { className: "sailings" });
     for (const s of sailings) {
       if (!s?.name) continue;
-      const dates = day.formatRange ? day.formatRange(date(s.start), date(s.end)) : `${day.format(date(s.start))} – ${day.format(date(s.end))}`;
       const stops = (s.itinerary ?? []).map(({ port, days }) =>
         days === 2 ? `${port} (${t("sailing.overnight")})` : days > 2 ? `${port} (${t("sailing.nights", { n: days - 1 })})` : port);
       const price = s.price
         ? el("p", { className: "price" }, t("sailing.from", { price: usd.format(Number(s.price)) }),
-            s.per_night ? el("small", {}, " · ", t("sailing.perNight", { price: usd.format(Number(s.per_night)) })) : "")
+            s.per_night ? el("small", { className: "per-night" }, " · ", t("sailing.perNight", { price: usd.format(Number(s.per_night)) })) : "")
         : el("p", { className: "price none" }, t("sailing.noPrice"));
       const text = el("div", { className: "sailing-text" },
         el("h4", { dir: "auto" }, s.name),
-        el("p", { className: "meta", dir: "auto" }, [s.ship, s.line].filter(Boolean).join(" · ")),
-        el("p", { className: "meta" }, `${dates} · ${t("sailing.nights", { n: s.nights })}`),
-        stops.length ? el("p", { className: "route", dir: "ltr" }, stops.join(" → ")) : "",
-        price);
+        el("p", { className: "meta", dir: "auto" }, s.ship ?? "", s.line ? el("span", { className: "line-name" }, " · ", s.line) : ""),
+        el("p", { className: "meta" }, `${day.format(date(s.start))} · ${t("sailing.nights", { n: s.nights })}`),
+        stops.length ? el("p", { className: "route", dir: "ltr" }, stops.join(" → ")) : "");
+      // The price, and the Book link at the end of the same row.
+      const foot = el("div", { className: "sailing-foot" }, price);
       const link = (s.links ?? []).map((l) => ({ ...l, href: l.url && safeUrl(l.url) })).find((l) => l.href);
       if (link) {
         const label = link.kind === "book" ? t("sailing.book") : link.kind === "ship" ? t("sailing.ship") : t("sailing.line");
-        text.append(el("a", { className: "book", href: tracked(link.href, "sailing").href, target: "_blank", rel: "noopener" }, label, " ↗"));
+        foot.append(el("a", { className: "book", href: tracked(link.href, "sailing").href, target: "_blank", rel: "noopener" }, label, " ↗"));
       }
+      text.append(foot);
       const src = s.image && safeUrl(s.image);
       const photo = src ? el("img", { src: src.href, alt: s.ship ?? "", loading: "lazy", decoding: "async" }) : null;
       photo?.addEventListener("error", () => photo.remove());

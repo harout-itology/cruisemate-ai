@@ -493,7 +493,8 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; ove
 }
 
 /* Sailing cards under an answer: photo beside the text, stacked on a phone. */
-.sailings { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+/* .md ul indents lists for their bullets: the cards line up with the answer's text instead. */
+.md .sailings { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
 .sailing {
   display: grid; grid-template-columns: 8rem 1fr; gap: .9rem; align-items: start;
   padding: .75rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface);
@@ -507,17 +508,23 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; ove
 .sailing p { margin: .2rem 0 0; }
 .sailing .meta, .sailing .route { color: var(--muted); font-size: .9375rem; }
 .sailing .route { margin-top: .35rem; }
-.sailing .price { margin-top: .45rem; font-weight: 700; }
+.sailing-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem;
+  margin-top: .55rem;
+}
+.sailing .price { margin: 0; font-weight: 700; }
 .sailing .price small { color: var(--muted); font-size: .9375rem; font-weight: 400; }
 .sailing .price.none { color: var(--muted); font-weight: 400; }
 .sailing .book {
-  display: inline-flex; align-items: center; min-height: 2.5rem; margin-top: .6rem; padding: .35rem 1.1rem;
+  display: inline-flex; align-items: center; min-height: 2.5rem; margin-inline-start: auto; padding: .35rem 1.1rem;
   border-radius: 99px; background: var(--link); color: var(--bg); font-weight: 700; text-decoration: none;
   transition: transform .25s var(--swing);
 }
 .sailing .book:hover { transform: translateY(-2px); }
 .sailing-cards .note { margin-top: .5rem; font-size: .9375rem; }
-@media (max-width: 30rem) {
-  .sailing { grid-template-columns: 1fr; gap: .6rem; }
-  .sailing img { aspect-ratio: 16 / 6; }
+/* On a phone, a short card: no photo, ports, cruise line or price per night. */
+@media (max-width: 40rem) {
+  .sailing { grid-template-columns: 1fr; }
+  .sailing-text { grid-column: auto; }
+  .sailing img, .sailing .route, .sailing .line-name, .sailing .per-night { display: none; }
 }
