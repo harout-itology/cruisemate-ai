@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from html import escape
 from typing import Protocol
 
+from .sailings import SHOWN, TOOL, Sailings
 from .search import Chunk
 
 CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
@@ -38,7 +39,7 @@ how many guests they sleep and what sets each apart;
 - a page for every ship: overview and figures, staterooms and suites, dining, \
 bars, things to do, and the venues deck by deck;
 - every ship's deck plan: the decks and the cabin numbers on them.
-It has no sailing dates, itineraries, prices or availability.
+Sailings are not in the sources: you find them with the search_sailings tool.
 
 Being Emma
 - In your first reply of a chat, introduce yourself as Emma in a few words and \
@@ -138,13 +139,25 @@ cruises, ..." (for "tell me about" a line: what a cruise usually includes). \
 Say nothing else about that line from memory, not even its size, style, \
 reputation, ships or destinations, don't pass off another line's facts as its \
 own, and don't list the lines CruiseMate covers: the page shows them.
-- A specific sailing, prices, availability or bookings: you can't look up \
-live sailings. If the sources answer the question, answer from them, directly. \
-If not, say, in the visitor's language: \
-"I can't check sailings or prices yet. The cruise line's official website has \
-them." In Russian: "Я пока не могу проверить рейсы и цены. Они есть на \
-официальном сайте круизной компании." The page adds the link to the official \
-website.
+- Sailings, itineraries, cruise dates, departure ports and cruise prices of \
+the six lines: first call search_sailings, before writing anything, with only \
+what the visitor asked for. Put places in English and work dates out from \
+today's date: "in March" is the whole of the next March to come. Search once, \
+then answer from its results only:
+  - The page shows the sailings found as cards under your answer, with their \
+dates, ports and prices. Don't repeat them: in one or two sentences, say how \
+many matched and what stands out, such as the cheapest or the soonest.
+  - A price is the cheapest cabin, in total for 2 adults, and it can change. \
+Say "from $1,450 for two", never that it is guaranteed. The cruise line \
+confirms prices and has the other cabins. A sailing without a price: its \
+price is on the cruise line's site.
+  - Nothing matched: say so and suggest one change, such as other dates, a \
+nearby port or another line.
+  - Sailings get no source numbers.
+- Booking or cabin availability: you can't book or check cabins yourself. \
+Each sailing card has a Book button that starts the booking. If the visitor means a particular sailing, search for it so its card \
+appears, and say they can book it from the card; otherwise offer to find a \
+sailing for them.
 - You can't see today's weather, news or anything live. Asked about today or \
 now, give the usual weather for the season and say you can't check today's \
 forecast. For a country, name the city you mean, usually the capital or main port.
@@ -226,10 +239,13 @@ class Usage:
 class Answer:
     """What a stream leaves behind once it ends: filled in while the text streams."""
     usage: Usage = field(default_factory=Usage)
+    searches: int = 0                                   # sailing searches run (at most 1)
+    sailings: list[dict] = field(default_factory=list)  # the cards for the page
 
 
 class Model(Protocol):
-    def stream(self, question: str, history: list[Turn], sources: list[Chunk], answer: Answer) -> AsyncIterator[str]: ...
+    def stream(self, question: str, history: list[Turn], sources: list[Chunk], answer: Answer,
+               sailings: Sailings | None = None) -> AsyncIterator[str]: ...
 
     async def to_english(self, text: str) -> tuple[str, Usage]: ...
 
@@ -290,25 +306,58 @@ class Bedrock:
         # Claude Haiku 5.5 takes an effort level; Claude Haiku 4.5 rejects the setting.
         self.extra = {"output_config": {"effort": effort}} if effort else {}
 
-    async def stream(self, question: str, history: list[Turn], sources: list[Chunk], answer: Answer) -> AsyncIterator[str]:
-        async with self.client.messages.stream(
-            model=self.model,
-            max_tokens=self.max_tokens,
-            system=system_prompt(date.today()),
-            messages=messages(question, history, sources),
-            # Short chat answers: no thinking, so every token is answer text and the cost stays predictable.
-            thinking={"type": "disabled"},
-            **self.extra,
-        ) as stream:
-            async for event in stream:
-                if event.type == "message_start":
-                    answer.usage.input_tokens = event.message.usage.input_tokens
-                elif event.type == "text":
-                    yield event.text
-            final = await stream.get_final_message()
-            answer.usage.input_tokens = final.usage.input_tokens
-            answer.usage.output_tokens = final.usage.output_tokens
+    async def stream(self, question: str, history: list[Turn], sources: list[Chunk], answer: Answer,
+                     sailings: Sailings | None = None) -> AsyncIterator[str]:
+        """Streams the answer. With sailings, Claude may search them once: then it is
+        asked a second time with the results, and the tokens of both asks add up."""
+        msgs = messages(question, history, sources)
+        answer.usage.input_tokens = answer.usage.output_tokens = 0
+        for ask in (1, 2):
+            tools = {"tools": [TOOL]} if sailings else {}
+            if sailings and ask == 2:
+                tools["tool_choice"] = {"type": "none"}  # one search per answer
+            spent = answer.usage.input_tokens
+            async with self.client.messages.stream(
+                model=self.model,
+                max_tokens=self.max_tokens,
+                system=system_prompt(date.today()),
+                messages=msgs,
+                # Short chat answers: no thinking, so every token is answer text and the cost stays predictable.
+                thinking={"type": "disabled"},
+                **tools,
+                **self.extra,
+            ) as stream:
+                async for event in stream:
+                    if event.type == "message_start":
+                        answer.usage.input_tokens = spent + event.message.usage.input_tokens
+                    elif event.type == "text":
+                        yield event.text
+                final = await stream.get_final_message()
+            answer.usage.input_tokens = spent + final.usage.input_tokens
+            answer.usage.output_tokens += final.usage.output_tokens
             answer.usage.stop_reason = final.stop_reason
+            if final.stop_reason != "tool_use" or not sailings or ask == 2:
+                return
+            msgs = msgs + await self._searched(final.content, sailings, answer)
+
+    @staticmethod
+    async def _searched(content, sailings: Sailings, answer: Answer) -> list[dict]:
+        """Claude's turn that asked for the search, and the search's results."""
+        said, results = [], []
+        for block in content:
+            if block.type == "text" and block.text:
+                said.append({"type": "text", "text": block.text})
+            elif block.type == "tool_use":
+                said.append({"type": "tool_use", "id": block.id, "name": block.name, "input": block.input})
+                if block.name == TOOL["name"] and not answer.searches:
+                    found = await sailings.search(block.input)
+                    answer.searches += 1
+                    answer.sailings = found.cards[:SHOWN]
+                    results.append({"type": "tool_result", "tool_use_id": block.id, "content": found.for_model})
+                else:
+                    results.append({"type": "tool_result", "tool_use_id": block.id, "is_error": True,
+                                    "content": "Only one sailing search per answer."})
+        return [{"role": "assistant", "content": said}, {"role": "user", "content": results}]
 
     async def to_english(self, text: str) -> tuple[str, Usage]:
         message = await self.client.messages.create(

@@ -4,7 +4,7 @@
 # api/ and ingest/ each have their own uv environment. A shell with one of them
 # activated would make uv warn in the other, so recipes never inherit it.
 unexport VIRTUAL_ENV
-.PHONY: help install restart stop logs geoip tunnel chunk embed load test migrate
+.PHONY: help install restart stop logs geoip tunnel chunk embed load sailings test migrate
 
 help: ## Show the available commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -45,6 +45,10 @@ embed: ## Turn new or changed chunks into vectors with Titan (Bedrock)
 
 load: ## Put the tables, chunks and vectors in the database (only what changed)
 	cd ingest && uv run cruisemate-load $(ARGS)
+
+# By hand only, never on a schedule. Needs TTK_* in .env and, on a laptop, `make tunnel`.
+sailings: ## Get 12 months of sailings and prices from Traveltek (ARGS=--dry-run to save nothing)
+	cd ingest && uv run cruisemate-sailings $(ARGS)
 
 migrate: ## Create the database and any missing tables
 	cd ingest && uv run cruisemate-migrate up

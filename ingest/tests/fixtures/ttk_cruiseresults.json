@@ -1,0 +1,181 @@
+{
+  "errors": [],
+  "meta": {
+    "criteria": {
+      "adults": 2,
+      "children": 0,
+      "currency": "USD",
+      "startdate": "2027-01-01",
+      "enddate": "2027-01-02",
+      "lineid": "8,17,22,3,15,20"
+    }
+  },
+  "results": [
+    {
+      "codetocruiseid": "2239661",
+      "name": "7-Day Hawaii Inter-Island from Honolulu",
+      "line": {
+        "id": 17,
+        "name": "Norwegian Cruise Line"
+      },
+      "ship": {
+        "id": 103,
+        "name": "Pride of America",
+        "imageurl": "https://static.traveltek.net/cruisepics/local_shipimages/1796149932.jpg"
+      },
+      "voyagecode": "24182117",
+      "startdate": "2027-01-02",
+      "enddate": "2027-01-09",
+      "nights": 7,
+      "portids": [
+        "134",
+        "144",
+        "144",
+        "128",
+        "557",
+        "741",
+        "741",
+        "6020",
+        "134"
+      ],
+      "portnames": [
+        "Honolulu",
+        "Kahului",
+        "Kahului",
+        "Hilo",
+        "Kona",
+        "Nawillwili, HI, USA",
+        "Nawillwili, HI, USA",
+        "Napali Coast, Kauai, Hawaii",
+        "Honolulu"
+      ],
+      "regionname": [
+        "Hawaii"
+      ],
+      "price": 4614.4
+    },
+    {
+      "codetocruiseid": "2308800",
+      "name": "7 Night Western Caribbean Cruise",
+      "line": {
+        "id": 22,
+        "name": "Royal Caribbean"
+      },
+      "ship": {
+        "id": 138,
+        "name": "Radiance of the Seas",
+        "imageurl": "https://static.traveltek.net/cruisepics/local_shipimages/1595253330.png"
+      },
+      "voyagecode": "RD07W770",
+      "startdate": "2027-01-02",
+      "enddate": "2027-01-09",
+      "nights": 7,
+      "portids": [
+        "317",
+        "77",
+        "2864",
+        "383",
+        "317"
+      ],
+      "portnames": [
+        "Tampa",
+        "Cozumel",
+        "Puerto Costa Maya",
+        "George Town, Cayman Islands",
+        "Tampa"
+      ],
+      "regionname": [
+        "Caribbean",
+        "Mexico",
+        "North America"
+      ],
+      "price": null
+    },
+    {
+      "codetocruiseid": "2189843",
+      "name": "8-Day Mexican Riviera from Long Beach (Los Angeles), CA",
+      "line": {
+        "id": 8,
+        "name": "Carnival Cruise Line"
+      },
+      "ship": {
+        "id": 4778,
+        "name": "Carnival Panorama",
+        "imageurl": "https://static.traveltek.net/cruisepics/local_shipimages/1740684366.png"
+      },
+      "voyagecode": "",
+      "startdate": "2027-01-02",
+      "enddate": "2027-01-10",
+      "nights": 8,
+      "portids": [
+        "2544",
+        "426",
+        "409",
+        "1911",
+        "359",
+        "2544"
+      ],
+      "portnames": [
+        "Long Beach",
+        "Puerto Vallarta, Mexico",
+        "Mazatlan, Mexico",
+        "La Paz, Mexico",
+        "Cabo San Lucas",
+        "Long Beach"
+      ],
+      "regionname": [
+        "Mexico",
+        "North America"
+      ],
+      "price": null
+    },
+    {
+      "codetocruiseid": "2192448",
+      "name": "14 Night Antarctica Cruise",
+      "line": {
+        "id": 3,
+        "name": "Celebrity Cruises"
+      },
+      "ship": {
+        "id": 442,
+        "name": "Celebrity Equinox",
+        "imageurl": "https://static.traveltek.net/cruisepics/local_shipimages/1753431786.png"
+      },
+      "voyagecode": "EQ14F120",
+      "startdate": "2027-01-02",
+      "enddate": "2027-01-16",
+      "nights": 14,
+      "portids": [
+        "45",
+        "333",
+        "361",
+        "6027",
+        "5923",
+        "2624",
+        "536",
+        "254",
+        "519",
+        "45"
+      ],
+      "portnames": [
+        "Buenos Aires",
+        "Ushuaia, Argentina",
+        "Cape Horn, Chile",
+        "Paradise Bay, Antarctica",
+        "Gerlache Strait",
+        "Elephant Island",
+        "Port Stanley",
+        "Puerto Madryn",
+        "Montevideo",
+        "Buenos Aires"
+      ],
+      "regionname": [
+        "United Kingdom",
+        "South America",
+        "Antarctica"
+      ],
+      "price": 4423.1
+    }
+  ],
+  "warnings": []
+}

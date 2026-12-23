@@ -46,8 +46,9 @@ class FakeModel:
         self.pieces, self.stop_reason, self.error, self.delay = pieces, stop_reason, error, delay
         self.calls = []
 
-    async def stream(self, question, history, sources, answer: Answer):
+    async def stream(self, question, history, sources, answer: Answer, sailings=None):
         self.calls.append((question, history))
+        self.sailings = sailings
         self.sources = sources
         answer.usage.input_tokens = 100
         for piece in self.pieces:
@@ -544,3 +545,35 @@ def test_a_question_about_one_line_keeps_only_its_passages():
     assert [r["id"] for r in only_lines(rows, ["Royal Caribbean"])] == [1, 3]
     assert only_lines(rows, ["Royal Caribbean", "Celebrity Cruises"]) == rows
     assert only_lines(rows, []) == rows
+
+
+class SailingModel(FakeModel):
+    """Answers as if it had searched sailings: the cards are left on the answer."""
+
+    async def stream(self, question, history, sources, answer: Answer, sailings=None):
+        async for piece in super().stream(question, history, sources, answer, sailings):
+            yield piece
+        answer.searches, answer.sailings = 1, [{"name": "7 Night Caribbean", "id": "RCC20270306IC7"}]
+
+
+async def test_sailing_cards_reach_the_page_without_links_or_choices():
+    search = FakeSearch(named=[{"kind": "line", "name": "Royal Caribbean", "url": "https://rc.example"}],
+                        choices={"kind": "line", "names": ["Royal Caribbean"]})
+    model = SailingModel()
+    app = create_app(LIMITS, FakeStore(), model, search, b"secret", sailings=object())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        r = await c.post("/api/chat", json={"question": "Caribbean cruise prices in March?"})
+    done = parse(r.text)[-1]
+    assert done == ("done", {"answer_id": str(uuid.UUID(int=1)), "links": [],
+                             "sailings": [{"name": "7 Night Caribbean", "id": "RCC20270306IC7"}]})
+    assert model.sailings is not None
+
+
+async def test_with_sailings_the_reserve_covers_a_second_ask():
+    plain, with_tool = FakeStore(), FakeStore()
+    async with client(plain) as c:
+        await c.post("/api/chat", json={"question": "Hi?"})
+    app = create_app(LIMITS, with_tool, FakeModel(), FakeSearch(), b"secret", sailings=object())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        await c.post("/api/chat", json={"question": "Hi?"})
+    assert with_tool.reserved[0][1] > 2 * plain.reserved[0][1] - LIMITS.cost(0, 1)
