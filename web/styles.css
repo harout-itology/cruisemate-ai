@@ -1,3 +1,38 @@
+/* ---------- Fonts: Fraunces for titles, Inter for text (assets/fonts/, SIL Open Font
+   License, see the OFL files there). Kept on this site, so visitors' browsers never
+   contact Google. Each file covers some letters only; a browser loads the ones a page
+   uses. Armenian and Arabic use the device's own fonts. ---------- */
+@font-face {
+  font-family: "Fraunces"; font-style: normal; font-weight: 600 700; font-display: swap;
+  src: url("assets/fonts/fraunces-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Fraunces"; font-style: normal; font-weight: 600 700; font-display: swap;
+  src: url("assets/fonts/fraunces-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("assets/fonts/inter-cyrillic-ext.woff2") format("woff2");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("assets/fonts/inter-cyrillic.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("assets/fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("assets/fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ---------- Tokens ---------- */
 :root {
   color-scheme: light;
@@ -19,15 +54,16 @@
   --rim: var(--teal);
   --rivet: #8fc4cd;
 
-  --font: "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: Inter, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-title: Fraunces, Georgia, "Times New Roman", serif;
   --swing: cubic-bezier(.34, 1.3, .64, 1);
   --ease: cubic-bezier(.22, .8, .3, 1);
   --page: 46rem;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #071720;
-  --surface: #0f2833;
+  --bg: #040f16;
+  --surface: #0c2430;
   --text: #e8f3f4;
   --muted: #a3bcc4;
   --line: #234351;
@@ -126,60 +162,67 @@ button { cursor: pointer; }
 .i-sun, [data-theme="dark"] .i-moon { display: none; }
 [data-theme="dark"] .i-sun { display: block; }
 
-/* ---------- Hero: intro, Emma, question box ---------- */
+/* ---------- Page: header on top, the conversation in the middle, the question box at the bottom ---------- */
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.top { flex: none; }
+.brand { cursor: pointer; }
+.thread {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column;
+  padding: 0 1rem;
+  scrollbar-gutter: stable both-edges;
+}
+
+/* ---------- Welcome: Emma, the title, example questions ---------- */
 .hero {
-  --stage: clamp(12rem, 35svh, 21rem);
+  --stage: clamp(9rem, 26svh, 14rem);
+  margin: auto; /* centred in the free space above the question box */
   display: flex; flex-direction: column; align-items: center;
-  min-height: calc(100svh - 8rem); /* lets the next section peek in */
-  padding: 1.5svh 1rem 2.5rem;
-  transition: min-height .6s var(--ease);
-}
-.has-chat .hero { --stage: clamp(9rem, 25svh, 13.5rem); min-height: 0; padding-bottom: 1.5rem; }
-
-.intro {
-  display: grid; grid-template-rows: 1fr;
+  width: 100%; max-width: var(--page);
+  padding: 1rem 0 1.5rem;
   text-align: center;
-  transition: grid-template-rows .5s var(--ease), opacity .3s;
 }
-.intro > div { overflow: hidden; min-height: 0; padding-bottom: 1.25rem; }
-.intro h1 { font-size: clamp(1.8rem, 4.6vw, 2.9rem); font-weight: 700; letter-spacing: -.02em; }
-.intro p { margin-top: .5rem; color: var(--muted); }
-/* Folds away visually once a conversation starts; still the page's h1 for screen readers. */
-.has-chat .intro { grid-template-rows: 0fr; opacity: 0; }
-.has-chat .intro > div { padding-bottom: 0; }
+.has-chat .hero { display: contents; }
+.has-chat .hero > :not(.intro) { display: none; }
+/* Once a conversation starts, the title stays only for screen readers. */
+.has-chat .intro { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.intro { margin-top: 1.25rem; }
+.intro h1 { font-family: var(--font-title); font-size: clamp(1.8rem, 4.4vw, 2.7rem); font-weight: 650; letter-spacing: -.015em; font-variation-settings: "opsz" 96; }
+.intro p { margin-top: .4rem; color: var(--muted); }
 
-.stage { position: relative; display: flex; justify-content: center; height: var(--stage); width: 100%; max-width: var(--page); transition: height .5s var(--ease); }
+.stage { position: relative; display: flex; justify-content: center; height: var(--stage); width: 100%; }
 /* Emma's window: an arch, so the photo's name badge at the bottom stays whole.
    The still photo is always underneath; the clip of the moment fades in over it. */
 .emma-btn {
-  position: relative; height: calc(100% - 1.4rem); margin-top: .9rem; aspect-ratio: 1;
+  position: relative; height: calc(100% - 1rem); margin-top: .6rem; aspect-ratio: 1;
   padding: 0; border: 0; background: none; cursor: pointer;
   border-radius: 50% 50% 1.25rem 1.25rem / 50% 50% 1.25rem 1.25rem;
   -webkit-tap-highlight-color: transparent;
 }
-.porthole, .figure-frame {
+.porthole {
   position: absolute; inset: 0; display: block; overflow: hidden;
   border-radius: inherit; background: var(--sky);
-  box-shadow: 0 0 0 .55rem var(--rim), 0 .9rem 2.2rem -.6rem rgb(0 0 0 / .35);
+  box-shadow: 0 0 0 .45rem var(--rim), 0 .9rem 2.2rem -.6rem rgb(0 0 0 / .35);
+  view-transition-name: emma; /* she shrinks from here into the first answer's avatar */
 }
-/* Rivets round the rim; they run while she searches, like the drawing's porthole did. */
+/* Rivets round the rim; they run while she searches. */
 .emma-btn::after {
-  content: ""; position: absolute; inset: -.42rem; border-radius: inherit; pointer-events: none;
-  border: .28rem dotted var(--rivet); opacity: .75; transition: border-color .3s;
+  content: ""; position: absolute; inset: -.36rem; border-radius: inherit; pointer-events: none;
+  border: .24rem dotted var(--rivet); opacity: .75; transition: border-color .3s;
 }
 [data-emma="searching"] .emma-btn::after { border-color: var(--coral); opacity: 1; }
-.porthole img, .porthole video, .figure-frame img, .figure-frame video {
+.porthole img, .porthole video {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
 }
-.porthole video, .figure-frame video { opacity: 0; transition: opacity .5s ease-in-out; }
-.porthole video.on, .figure-frame video.on { opacity: 1; }
+.porthole video { opacity: 0; transition: opacity .5s ease-in-out; }
+.porthole video.on { opacity: 1; }
 
 .bubble {
   position: absolute; left: calc(50% + var(--stage) * .46); top: 4%;
   width: max-content; max-width: 13rem;
   padding: .55rem .9rem; border-radius: 1rem 1rem 1rem .2rem;
   background: var(--ink); color: #fff;
-  font-size: 1rem; line-height: 1.35;
+  font-size: 1rem; line-height: 1.35; text-align: start;
   opacity: 0; transform: scale(.7) translateY(.6rem); transform-origin: 0 100%;
   transition: opacity .2s, transform .35s var(--swing);
   pointer-events: none;
@@ -188,71 +231,176 @@ button { cursor: pointer; }
 [data-theme="dark"] .bubble { background: #e8f3f4; color: var(--ink); }
 .bubble.on { opacity: 1; transform: none; }
 
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: 1.5rem; padding: 0; list-style: none; }
+.chips button {
+  min-height: 2.75rem; padding: .4rem 1.05rem;
+  border: 1px solid var(--control-line); border-radius: 99px; background: var(--surface);
+  transition: background-color .2s, border-color .2s, transform .25s var(--swing);
+}
+.chips button:hover { background: var(--tint); border-color: var(--link); transform: translateY(-3px); }
+
+/* ---------- The bottom: question box and one-line footer ---------- */
+.dock {
+  position: relative; flex: none;
+  display: flex; flex-direction: column; align-items: center;
+  padding: .5rem 1rem 0;
+  background: var(--bg);
+}
+/* The conversation fades out just above the question box. */
+.dock::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.5rem; pointer-events: none;
+  background: linear-gradient(transparent, var(--bg));
+}
+.to-bottom {
+  position: absolute; bottom: calc(100% + .5rem); left: 50%; translate: -50% 0; z-index: 2;
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
+  border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); box-shadow: 0 4px 14px -4px rgb(0 0 0 / .3);
+  animation: rise .3s var(--ease) both;
+}
+.to-bottom:hover { background: var(--tint); }
+.to-bottom svg { width: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
 .ask {
   position: relative; z-index: 1;
   display: flex; align-items: flex-end; gap: .5rem;
   width: 100%; max-width: var(--page);
-  padding: .55rem;
+  padding: .45rem;
   background: var(--surface);
-  border: 2px solid var(--control-line); border-radius: 1.25rem;
-  box-shadow: 0 10px 30px -14px rgb(11 34 51 / .4);
+  border: 1px solid var(--control-line); border-radius: 1.6rem;
+  box-shadow: 0 8px 24px -14px rgb(11 34 51 / .45);
   transition: border-color .2s, box-shadow .3s;
 }
 .ask:hover { border-color: var(--link); }
-.ask:focus-within { border-color: var(--focus); box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus) 22%, transparent), 0 14px 34px -14px rgb(11 34 51 / .45); }
+.ask:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent), 0 10px 28px -14px rgb(11 34 51 / .45); }
 .ask.nudge { animation: nudge .4s; }
 .ask textarea {
   flex: 1; min-width: 0;
-  height: 3.1rem; max-height: 10rem;
-  padding: .7rem .9rem; resize: none; overflow-y: auto;
+  height: 2.6rem; max-height: 10rem;
+  padding: .45rem .8rem; resize: none; overflow-y: auto;
   border: 0; outline: 0; background: none;
-  font-size: 1.125rem; line-height: 1.7rem;
+  font-size: 1.0625rem; line-height: 1.7rem;
 }
 .ask textarea::placeholder { color: var(--muted); opacity: 1; white-space: nowrap; }
 .submit {
-  flex: none; display: flex; align-items: center; justify-content: center; gap: .5rem;
-  min-width: 7.6rem; height: 3.1rem; padding: 0 1.2rem;
-  border: 0; border-radius: .85rem;
-  background: var(--coral); color: #0b2233; font-weight: 700;
+  flex: none; display: grid; place-items: center;
+  width: 2.6rem; height: 2.6rem; padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--coral); color: #0b2233;
   transition: background-color .2s, transform .15s;
 }
 .submit:hover { background: #ff8467; }
-.submit:active { transform: scale(.96); }
+.submit:active { transform: scale(.92); }
 .submit svg { width: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--swing); }
-.submit:hover svg { transform: translateX(4px); }
+.submit:hover svg { transform: translateY(-2px); }
 .i-stop { display: none; fill: currentColor; stroke: none; }
 .busy .i-send { display: none; } .busy .i-stop { display: block; }
 .busy .submit:hover svg { transform: none; }
-.busy .submit { background: var(--tint); color: var(--text); }
+.busy .submit { background: var(--text); color: var(--bg); }
 
-.hint { margin-top: .7rem; color: var(--muted); font-size: .9375rem; }
-@media (hover: none) { .hint { display: none; } }
-
-.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: 1rem; padding: 0; list-style: none; }
-.chips button {
-  min-height: 2.75rem; padding: .4rem 1.05rem;
-  border: 1px solid var(--control-line); border-radius: 99px; background: none;
-  transition: background-color .2s, border-color .2s, transform .25s var(--swing);
+.foot {
+  display: flex; align-items: center; justify-content: center; gap: .75rem;
+  width: 100%; max-width: var(--page);
+  padding: .45rem 0 max(.5rem, env(safe-area-inset-bottom));
+  color: var(--muted); font-size: .8125rem; line-height: 1.4; text-align: center;
 }
-.chips button:hover { background: var(--tint); border-color: var(--link); transform: translateY(-3px); }
-.has-chat .chips, .has-chat .hint { display: none; }
+/* One line: on a narrow phone the note gives way (ends in …), never the links. */
+.foot p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot .link {
+  flex: none; padding: .25rem .1rem; border: 0; background: none; color: inherit;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.foot .link:hover, .foot .code:hover { color: var(--text); }
+.foot .code { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; color: inherit; }
+.foot .code svg { width: 1.05rem; fill: currentColor; }
 
-/* ---------- Answers ---------- */
-.answers { max-width: var(--page); margin: 0 auto; padding: 0 1rem 3.5rem; }
-.answers h2 { font-size: 1.15rem; }
-.answers-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.answers > ol { margin-top: 1rem; padding: 0; list-style: none; }
-.qa { padding: 1.5rem 0; border-top: 1px solid var(--line); animation: rise .5s var(--ease) both; }
-.qa h3 { font-size: 1.3rem; overflow-wrap: anywhere; }
-.reply { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
-.face { width: 3.25rem; height: 3.25rem; border-radius: 50%; object-fit: cover; background: var(--sky); border: 2px solid var(--rim); }
+/* ---------- Privacy popup ---------- */
+.privacy {
+  width: min(36rem, calc(100% - 2rem)); max-height: min(80dvh, 42rem);
+  padding: 0 1.5rem 1.5rem; border: 1px solid var(--line); border-radius: 1.25rem;
+  background: var(--surface); color: var(--text); font-size: 1rem;
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / .5);
+}
+.privacy::backdrop { background: rgb(7 23 32 / .55); }
+.privacy[open] { animation: rise .25s var(--ease) both; }
+.privacy-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1.1rem 0 .6rem; background: var(--surface);
+}
+.privacy h2 { font-family: var(--font-title); font-size: 1.4rem; font-weight: 650; }
+.privacy h3 { margin: 1rem 0 .25rem; font-size: 1rem; }
+.privacy p { color: var(--muted); }
+.privacy a { color: var(--link); }
+.close {
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none;
+  border: 0; border-radius: 50%; background: none;
+}
+.close:hover { background: var(--tint); }
+.close svg { width: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
-.md { min-height: 3.25rem; overflow-wrap: anywhere; }
+/* ---------- The conversation: questions on one side, Emma's answers on the other ---------- */
+.log { width: 100%; max-width: var(--page); margin: 0 auto; padding: 1.25rem 0 2.75rem; list-style: none; }
+.qa { animation: rise .4s var(--ease) both; }
+.qa + .qa { margin-top: 1.75rem; }
+.msg { display: flex; align-items: flex-start; gap: .75rem; }
+.msg.mine { justify-content: flex-end; margin-inline-start: 15%; }
+.msg.emma { margin-top: 1.25rem; }
+.said {
+  max-width: 100%; padding: .6rem 1rem;
+  border-radius: 1.25rem; border-start-end-radius: .35rem;
+  background: var(--tint); color: var(--text);
+  font-size: 1.0625rem; font-weight: 400; line-height: 1.55; text-wrap: pretty;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+
+.avatar {
+  position: relative; flex: none; display: grid; place-items: center; overflow: hidden;
+  width: 2.25rem; height: 2.25rem; border-radius: 50%;
+}
+/* The visitor: a red-and-white life ring with a small figure. */
+.guest { overflow: visible; }
+.guest svg { width: 100%; height: 100%; }
+.guest circle { fill: none; }
+.guest .ring-white { stroke: #fff; stroke-width: 7; }
+.guest .ring-red { stroke: #ef4836; stroke-width: 7; stroke-dasharray: 12.570 12.570; stroke-dashoffset: 6.280; }
+.guest .ring-edge { stroke: var(--ink); stroke-opacity: .3; }
+.guest .ring-hole { fill: var(--surface); stroke: var(--ink); stroke-opacity: .3; }
+[data-theme="dark"] .guest .ring-edge, [data-theme="dark"] .guest .ring-hole { stroke: #000; stroke-opacity: .5; }
+.guest .ring-figure circle, .guest .ring-figure path { fill: none; stroke: var(--text); stroke-width: 1.600; stroke-linecap: round; }
+/* Emma's avatar: zoomed out to head and shoulders. The live one (the newest answer)
+   holds the same frame as the big picture, so it plays every clip. */
+/* Emma's avatar stays in view down a long answer, so you see her react to your rating. */
+.msg.emma .emma-face { position: sticky; top: .75rem; }
+.emma-face { width: 2.75rem; height: 2.75rem; background: var(--sky); box-shadow: 0 0 0 2px var(--rim); }
+.emma-face img, .emma-face video, .emma-face .porthole {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+}
+.emma-face img, .emma-face video { transform: scale(1.45); transform-origin: 50% 24%; }
+.emma-face .porthole { box-shadow: none; border-radius: 50%; }
+/* Her moments (looking up an answer, the wave, sorry, a rating): the live avatar grows
+   for a few seconds and shows her whole picture. On wide screens it grows out into
+   the empty margin beside the conversation; on phones, briefly over the text. */
+.emma-face:has(.porthole) { z-index: 3; transition: transform .45s var(--swing), box-shadow .3s; transform-origin: 100% 0; }
+[dir="rtl"] .emma-face:has(.porthole) { transform-origin: 0 0; }
+@media (max-width: 62rem) {
+  .emma-face:has(.porthole) { transform-origin: 0 0; }
+  [dir="rtl"] .emma-face:has(.porthole) { transform-origin: 100% 0; }
+}
+.emma-face:has(.porthole) :is(img, video) { transition: transform .45s var(--ease); }
+/* Room under the grown avatar, so the last answer's never hangs behind the question box. */
+.reacting .msg.emma:has(.porthole) { min-height: calc(2.75rem * 2.6 + .75rem); }
+@media (max-width: 40rem) { .reacting .msg.emma:has(.porthole) { min-height: calc(2.5rem * 2.6 + .75rem); } }
+.reacting .emma-face:has(.porthole) { transform: scale(2.6); box-shadow: 0 0 0 1.5px var(--rim), 0 10px 26px -8px rgb(0 0 0 / .45); }
+.reacting .emma-face:has(.porthole) :is(img, video) { transform: scale(1.08); }
+[data-emma="searching"] .emma-face:has(.porthole) { box-shadow: 0 0 0 2px var(--coral); animation: glow 1.2s ease-in-out infinite alternate; }
+
+.md { flex: 1; min-width: 0; min-height: 2.75rem; padding-top: .35rem; overflow-wrap: anywhere; }
 .md > * + * { margin-top: .85rem; }
 .md figure { margin: .85rem 0 0; }
 .md figcaption { margin-top: .4rem; font-size: 1rem; }
-.md h4 { margin-bottom: 0; font-size: 1.1rem; }
-.md ul, .md ol { padding-left: 1.35rem; }
+.md h4 { margin-bottom: 0; font-family: var(--font-title); font-size: 1.15rem; font-weight: 650; }
+.md ul, .md ol { padding-inline-start: 1.35rem; }
 .md ul { list-style: disc; }
 .md li + li { margin-top: .35rem; }
 .md li::marker { color: var(--link); font-weight: 700; }
@@ -261,11 +409,11 @@ button { cursor: pointer; }
 .md code { padding: .1em .35em; border-radius: .3em; background: var(--tint); font-size: .92em; }
 .md img { display: block; max-width: 100%; height: auto; border-radius: .9rem; animation: rise .5s var(--ease) both; }
 .streaming .md > :last-child:not(ul, ol)::after, .streaming .md > :last-child:is(ul, ol) > li:last-child::after {
-  content: ""; display: inline-block; width: .55em; height: .55em; margin-left: .3em;
+  content: ""; display: inline-block; width: .55em; height: .55em; margin-inline-start: .3em;
   border-radius: 50%; background: var(--coral); animation: pulse .9s ease-in-out infinite alternate;
 }
 
-.waiting { display: flex; align-items: center; gap: .8rem; min-height: 3.25rem; color: var(--muted); }
+.waiting { display: flex; align-items: center; gap: .8rem; min-height: 2.4rem; color: var(--muted); }
 .waiting svg { width: 3.4rem; fill: none; stroke: var(--coral); stroke-width: 3; stroke-linecap: round; overflow: hidden; }
 .waiting path { animation: drift 1.1s linear infinite; }
 .note { color: var(--muted); }
@@ -281,67 +429,36 @@ button { cursor: pointer; }
   transition: background-color .2s, border-color .2s, transform .25s var(--swing);
 }
 .choices button:hover { background: var(--tint); border-color: var(--link); transform: translateY(-3px); }
-.feedback { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+.feedback { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .9375rem; }
 .feedback button {
-  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
-  border: 1px solid var(--control-line); border-radius: 50%; background: none;
+  display: grid; place-items: center; width: 2.25rem; height: 2.25rem;
+  border: 0; border-radius: 50%; background: none; color: var(--muted);
   transition: background-color .2s, transform .25s var(--swing);
 }
-.feedback button:hover { background: var(--tint); transform: translateY(-2px); }
-.feedback button[aria-pressed="true"] { background: var(--link); color: var(--bg); border-color: var(--link); }
-.feedback svg { width: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.feedback button:hover { background: var(--tint); color: var(--text); transform: translateY(-2px); }
+.feedback button[aria-pressed="true"] { background: var(--link); color: var(--bg); }
+.feedback svg { width: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .feedback .down svg { transform: rotate(180deg); }
 .error-text { font-weight: 600; }
-.retry, .topics button {
+.retry {
   min-height: 2.75rem; padding: 0; border: 0; background: none;
-  color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: .25em; text-align: left;
+  color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: .25em; text-align: start;
 }
-.retry:hover, .topics button:hover { text-decoration-thickness: 2px; }
+.retry:hover { text-decoration-thickness: 2px; }
 
-/* ---------- Cruise basics ---------- */
-.basics {
-  display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 40rem);
-  gap: clamp(2rem, 6vw, 5rem); justify-content: center;
-  padding: 4.5rem clamp(1rem, 4vw, 2.5rem);
-  background: var(--surface); border-top: 1px solid var(--line);
-}
-.basics h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -.01em; }
-.basics-figure {
-  position: sticky; top: 2.6rem; align-self: start; aspect-ratio: 1; margin: .6rem;
-  border-radius: 50% 50% 1.25rem 1.25rem / 50% 50% 1.25rem 1.25rem;
-}
-.topics { margin-top: 1rem; }
-.topics article { display: grid; grid-template-columns: 2rem 1fr; gap: 1.1rem; padding: 1.4rem 0 .7rem; }
-.topics article + article { border-top: 1px solid var(--line); }
-.topics svg { width: 2rem; fill: none; stroke: var(--link); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .4s var(--swing); }
-.topics article:hover svg { transform: translateY(-4px) rotate(-6deg); }
-.topics h3 { font-size: 1.2rem; }
-.topics p { margin-top: .35rem; color: var(--muted); }
-
-.foot { padding: 1.75rem 1rem; border-top: 1px solid var(--line); background: var(--surface); text-align: center; color: var(--muted); font-size: 1rem; }
-.foot p + p { margin-top: .5rem; }
-.foot .code { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.foot .code:hover { color: var(--text); }
-.privacy { max-width: var(--page); margin: .5rem auto 0; }
-.privacy summary { width: fit-content; margin: 0 auto; padding: .5rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.privacy summary:hover { color: var(--text); }
-.privacy > div { padding-top: .5rem; text-align: left; }
-.privacy h2 { margin: 1rem 0 .25rem; color: var(--text); font-size: 1rem; }
-.privacy a { color: var(--link); }
+/* Emma shrinking into the avatar on the first question */
+::view-transition-group(emma) { animation-duration: .6s; animation-timing-function: var(--ease); }
 
 @keyframes drift   { to { transform: translateX(-20px); } }
 @keyframes rise    { from { opacity: 0; transform: translateY(14px); } }
 @keyframes pulse   { to { opacity: .25; transform: scale(.7); } }
 @keyframes nudge   { 25% { transform: translateX(-7px); } 60% { transform: translateX(5px); } }
+@keyframes glow    { to { box-shadow: 0 0 0 4px color-mix(in srgb, var(--coral) 45%, transparent); } }
 
 /* ---------- Small screens ---------- */
-@media (max-width: 52rem) {
-  .basics { grid-template-columns: minmax(0, 40rem); gap: 1.5rem; padding-block: 3rem; }
-  .basics-figure { position: relative; top: 0; justify-self: center; width: 11rem; }
-}
 @media (max-width: 40rem) {
   .tagline { display: none; }
-  .top { gap: .5rem; }
+  .top { gap: .5rem; height: 4rem; }
   .sound { padding: 0; width: 2.75rem; }
   .sound > span { display: none; }
   .lang { padding: 0 .6rem; }
@@ -350,10 +467,15 @@ button { cursor: pointer; }
   .lang .short { display: inline; }
   .top .brand { display: flex; flex-direction: column; }
   .logo { height: 2.3rem; }
-  .submit { min-width: 3.1rem; padding: 0 1rem; }
+  .thread { padding: 0 .85rem; }
+  .dock { padding-inline: .75rem; }
   .bubble { left: auto; right: 0; top: -4%; max-width: 8.5rem; font-size: .9375rem; }
-  .reply { grid-template-columns: 2.5rem minmax(0, 1fr); gap: .75rem; }
-  .face { width: 2.5rem; height: 2.5rem; }
+  .msg { gap: .55rem; }
+  .msg.mine { margin-inline-start: 10%; }
+  .avatar { width: 2rem; height: 2rem; }
+  .emma-face { width: 2.5rem; height: 2.5rem; }
+  .chips button { min-height: 2.5rem; padding: .35rem .9rem; font-size: 1rem; }
+  .foot { gap: .6rem; font-size: .75rem; }
 }
 
 /* The smallest phones: the header's four controls still fit on one line. */

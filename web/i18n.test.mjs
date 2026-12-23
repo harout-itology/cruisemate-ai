@@ -88,11 +88,3 @@ test("every key app.js asks for exists", () => {
   assert.ok(keys.length > 20, "found app.js's keys");
   for (const key of keys) assert.ok(key in source, key);
 });
-
-test("the FAQ for search engines matches the Cruise basics cards word for word", () => {
-  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
-  const faq = graph.find((node) => node["@type"] === "FAQPage").mainEntity
-    .map((q) => [q.name, q.acceptedAnswer.text]);
-  const cards = [...html.matchAll(/data-i18n="(basics\.\w+)\.q"/g)].map((m) => [source[`${m[1]}.q`], source[`${m[1]}.a`]]);
-  assert.deepEqual(faq, cards);
-});

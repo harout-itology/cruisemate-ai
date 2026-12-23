@@ -17,7 +17,7 @@ const conversation = {
 
 function applyTheme() {
   root.dataset.theme = store.get() ?? (systemDark.matches ? "dark" : "light");
-  document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#071720" : "#f2f8f8";
+  document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === "dark" ? "#040f16" : "#f2f8f8";
   document.getElementById("theme")?.setAttribute("aria-label", t(root.dataset.theme === "dark" ? "theme.toLight" : "theme.toDark"));
 }
 applyTheme();
@@ -253,6 +253,8 @@ function makeClips(frame, { rest }) {
   }).observe(frame);
 
   return {
+    /** Start the current clip again: a video stops when its frame is moved in the page. */
+    resume() { playing?.play().catch(() => {}); },
     /** Load these clips now, so they start at once when first shown. */
     warm(names) { if (!reducedMotion.matches && !navigator.connection?.saveData) names.forEach(video); },
     show(name) {
@@ -297,12 +299,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (turns.length >= CHAT_MAX_TURNS) newChat(t("chat.full", { n: CHAT_MAX_TURNS }));
     const controller = request = new AbortController();
     setBusy(true);
-    $("answers").hidden = false;
-    document.body.classList.add("has-chat");
-    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
 
     const entry = makeEntry(question);
-    log.prepend(entry.node); // newest first, right under the question box
+    // Like a messaging app: the newest exchange goes at the bottom, and Emma moves
+    // into its avatar (on the first question, out of the big picture at the top).
+    showChat(() => { log.append(entry.node); emma.dock(entry.avatar); });
+    toLatest();
     sound.fx("send");
     emma.set("searching");
     emma.say(t("chat.looking"));
@@ -338,7 +340,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     setBusy(false);
     if (failure) emma.set("sorry", 2600);
     else if (stopped) { sound.fx("stop"); emma.set("idle"); }
-    else emma.set("delight", 1500);
+    else emma.set("delight", 3000);
     emma.say(failure ? t("chat.sorry") : "", 2600);
   }
 
@@ -347,21 +349,35 @@ document.addEventListener("DOMContentLoaded", async () => {
     turns = [];
     conversation.save(turns);
     log.replaceChildren();
-    $("answers").hidden = true;
+    log.hidden = true;
     document.body.classList.remove("has-chat");
+    emma.undock();
+    emma.set("idle");
     status.textContent = note;
+  }
+
+  /** Shows the conversation instead of the welcome. The first time, Emma shrinks
+      from the big picture into the answer's avatar (where the browser can animate it). */
+  function showChat(change) {
+    const first = log.hidden;
+    const apply = () => { log.hidden = false; document.body.classList.add("has-chat"); change(); };
+    if (first && document.startViewTransition && !reducedMotion.matches) document.startViewTransition(apply);
+    else apply();
   }
 
   /** After a reload, show this tab's earlier answers again. */
   function restore() {
     if (!turns.length) return;
-    $("answers").hidden = false;
+    log.hidden = false;
     document.body.classList.add("has-chat");
+    let entry;
     for (const { question, answer, answer_id, links, choices, rating } of turns) {
-      const entry = makeEntry(question);
+      entry = makeEntry(question);
       entry.finish(answer, { stopped: false, final: { answer_id, links, choices, rating }, problem: null });
-      log.prepend(entry.node);
+      log.append(entry.node);
     }
+    emma.dock(entry.avatar);
+    toLatest(false);
   }
 
   function setBusy(busy) {
@@ -370,19 +386,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function makeEntry(question) {
-    const face = emma.face();
+    const avatar = emma.face();
     // dir="auto": an answer keeps its own direction, so English under the Arabic page still reads left to right.
     const body = el("div", { className: "md", dir: "auto" });
     const waiting = el("div", { className: "waiting" });
     waiting.innerHTML = '<svg viewBox="0 0 60 20" aria-hidden="true"><path d="M-10 10q5-7 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0"/></svg><span></span>';
     waiting.querySelector("span").textContent = t("chat.checking");
     body.append(waiting);
-    const article = el("article", {}, el("h3", { dir: "auto" }, question), el("div", { className: "reply" }, face, body));
+    // The visitor's question on one side, Emma's answer on the other (sides swap for Arabic).
+    const mine = el("div", { className: "msg mine" }, el("h2", { className: "said", dir: "auto" }, question), guestAvatar());
+    const reply = el("div", { className: "msg emma" }, avatar, body);
+    const article = el("article", {}, mine, reply);
     article.setAttribute("aria-busy", "true");
     const node = el("li", { className: "qa live" }, article);
     const draw = makeRenderer(body);
     return {
-      node, draw,
+      node, draw, avatar,
       text: () => body.textContent,
       start() { waiting.remove(); node.classList.add("streaming"); },
       finish(answer, { stopped, final, problem, retry }) {
@@ -397,7 +416,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (final.links?.length) body.append(linkList(final.links));
         if (final.choices?.options?.length) body.append(choiceList(final.choices));
-        if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating));
+        if (final.answer_id) body.append(feedbackRow(final.answer_id, final.rating, avatar));
         if (problem) {
           const again = el("button", { type: "button", className: "retry" }, t("chat.retry"));
           again.addEventListener("click", () => { if (!request) retry(); });
@@ -406,6 +425,44 @@ document.addEventListener("DOMContentLoaded", async () => {
       },
     };
   }
+
+  /** The visitor's avatar: a red-and-white life ring with a small figure. */
+  const GUEST = '<svg viewBox="0 0 40 40"><circle class="ring-white" cx="20" cy="20" r="16"/><circle class="ring-red" cx="20" cy="20" r="16"/>'
+    + '<circle class="ring-edge" cx="20" cy="20" r="19.400"/><circle class="ring-hole" cx="20" cy="20" r="12.400"/>'
+    + '<g class="ring-figure"><circle cx="20" cy="17.300" r="2.900"/><path d="M14.800 26.200a5.200 5.200 0 0 1 10.400 0"/></g></svg>';
+  function guestAvatar() {
+    const span = el("span", { className: "avatar guest" });
+    span.setAttribute("aria-hidden", "true");
+    span.innerHTML = GUEST;
+    return span;
+  }
+
+  /* Scrolling, like a chat app: while an answer arrives the view follows it, unless
+     the visitor scrolls up to read; then an arrow offers the way back down. */
+  const thread = $("thread"), toBottom = $("to-bottom");
+  let following = true;
+  const atBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 48;
+  function toLatest(smooth = true) {
+    following = true;
+    thread.scrollTo({ top: thread.scrollHeight, behavior: smooth && !reducedMotion.matches ? "smooth" : "auto" });
+  }
+  // Only the visitor stops the following (wheel, touch, keys): the page's own smooth
+  // scroll passes through "not at the bottom" too, and must not count as leaving it.
+  const leave = () => { following = false; };
+  thread.addEventListener("wheel", (event) => { if (event.deltaY < 0) leave(); }, { passive: true });
+  thread.addEventListener("touchmove", leave, { passive: true });
+  thread.addEventListener("keydown", (event) => { if (["ArrowUp", "PageUp", "Home"].includes(event.key)) leave(); });
+  thread.addEventListener("scroll", () => {
+    if (atBottom()) following = true;
+    toBottom.hidden = following || log.hidden;
+  }, { passive: true });
+  // The answer grows (text, pictures, buttons): keep its newest line in view.
+  new ResizeObserver(() => {
+    if (log.hidden) return; // the welcome stays at its top
+    if (following) thread.scrollTop = thread.scrollHeight;
+    else toBottom.hidden = log.hidden;
+  }).observe(log);
+  toBottom.addEventListener("click", () => { sound.fx("tap"); toLatest(); });
 
   /** "More: Icon of the Seas page ↗ · Royal Caribbean website ↗" */
   function linkList(links) {
@@ -434,7 +491,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const thanks = (rating) => t(rating === "up" ? "feedback.thanksUp" : "feedback.thanksDown");
 
   /** Thumbs for one answer. saved: the rating given before a reload, if any. */
-  function feedbackRow(answerId, saved) {
+  function feedbackRow(answerId, saved, avatar) {
     const label = el("span", {}, saved ? thanks(saved) : t("feedback.ask"));
     const row = el("div", { className: "feedback" }, label);
     for (const [rating, name] of [["up", t("feedback.up")], ["down", t("feedback.down")]]) {
@@ -450,7 +507,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           label.textContent = thanks(rating);
           const turn = turns.find((t) => t.answer_id === answerId);
           if (turn) { turn.rating = rating; conversation.save(turns); } // keep it across reloads
-          if (rating === "up" && !request) emma.set("delight", 1500);
+          if (!request) emma.react(avatar, rating === "up" ? "delight" : "dislike"); // beside the answer rated
         } catch {
           label.textContent = t("feedback.failed");
         }
@@ -480,12 +537,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     ask(question);
   });
 
-  $("new-chat").addEventListener("click", () => {
+  // The logo starts a new chat, like opening a fresh page.
+  $("brand").addEventListener("click", (event) => {
+    event.preventDefault();
     if (request) request.abort();
     sound.fx("tap");
-    newChat(t("chat.newStarted"));
+    if (turns.length || !log.hidden) newChat(t("chat.newStarted"));
+    input.value = "";
+    fitInput();
     input.focus();
   });
+
+  /* Privacy: a popup over the page. A click outside it closes it too. */
+  const privacy = $("privacy");
+  $("privacy-open").addEventListener("click", () => { sound.fx("tap"); privacy.showModal(); });
+  $("privacy-close").addEventListener("click", () => privacy.close());
+  privacy.addEventListener("click", (event) => { if (event.target === privacy) privacy.close(); });
   /* Language: with two, a button offering the other one ("Русский"); with more, a menu. */
   const codes = Object.keys(i18n.languages);
   let switcher = $("lang");
@@ -571,31 +638,36 @@ document.addEventListener("DOMContentLoaded", async () => {
      on that photo (idle, searching and the wave also end on it), so one can follow
      another smoothly: a new situation fades its clip in at once, while going back
      to idle waits for the playing clip to end. With reduced motion she stays a
-     still photo. */
+     still photo.
+     Before the first question she is the big picture at the top; after it, the
+     same frame (photo and clips) moves into the avatar beside the newest answer,
+     and earlier answers keep a still photo. */
   function makeEmma() {
-    const button = $("emma"), bubble = $("bubble"), stage = button.closest(".stage"), full = $("full-emma");
+    const button = $("emma"), bubble = $("bubble"), stage = button.closest(".stage"), frame = $("emma-frame");
+    // "dislike": a thumbs down, her little sad face.
     const CLIP = { idle: "idle", listening: "listening", ready: "listening", searching: "searching",
-                   talking: "talking", delight: "delight", sorry: "sorry" };
+                   talking: "talking", delight: "delight", sorry: "sorry", dislike: "dislike" };
     let state = "idle", backToIdle, hideBubble, quip = 0;
-    const hero = makeClips($("emma-hero"), { rest: "idle" });
-    hero.show("idle");
-    addEventListener("load", () => setTimeout(() => hero.warm(Object.values(CLIP)), 1500), { once: true });
+    // In a chat, her avatar grows for these moments (styles.css, .reacting); while she
+    // talks, listens or rests it stays small, so it never covers the answer being read.
+    // A finished answer's wave stays small: she has just grown while looking it up.
+    const GROWS = new Set(["searching", "sorry"]);
+    const clips = makeClips(frame, { rest: "idle" });
+    clips.show("idle");
+    addEventListener("load", () => setTimeout(() => clips.warm(Object.values(CLIP)), 1500), { once: true });
 
-    // The cruise basics figure: the photo, waving hello on hover.
-    const figure = el("span", { className: "figure-frame" },
-      el("img", { src: "assets/emma/emma.jpg", alt: "", width: 720, height: 720, loading: "lazy" }));
-    full.append(figure);
-    const waver = makeClips(figure, { rest: null });
-    full.addEventListener("pointerenter", () => { waver.show("delight"); sound.fx("delight"); });
+    const still = () => el("img", { className: "face", src: "assets/emma/emma.jpg", alt: "", width: 720, height: 720, loading: "lazy" });
 
     const api = {
-      /** Change situation. With `ms`, drift back to idle afterwards. */
-      set(next, ms) {
+      /** Change situation. With `ms`, drift back to idle afterwards. `grow`: show her big. */
+      set(next, ms, grow = GROWS.has(next)) {
         clearTimeout(backToIdle);
         if (next !== state) sound.pose(next);
         state = next;
         stage.dataset.emma = state;
-        hero.show(CLIP[state] ?? "idle");
+        document.body.dataset.emma = state;
+        document.body.classList.toggle("reacting", grow);
+        clips.show(CLIP[state] ?? "idle");
         if (ms) backToIdle = setTimeout(() => api.set("idle"), ms);
       },
       say(text, ms) {
@@ -604,8 +676,32 @@ document.addEventListener("DOMContentLoaded", async () => {
         bubble.classList.toggle("on", Boolean(text));
         if (text && ms) hideBubble = setTimeout(() => bubble.classList.remove("on"), ms);
       },
+      /** An avatar for an answer: a still photo until Emma docks in it. */
       face() {
-        return el("img", { className: "face", src: "assets/emma/face.jpg", alt: "", width: 112, height: 112 });
+        const span = el("span", { className: "avatar emma-face" }, still());
+        span.setAttribute("aria-hidden", "true");
+        return span;
+      },
+      /** Move the live Emma into this answer's avatar; the one she leaves keeps a still photo. */
+      dock(avatar) {
+        const old = frame.parentElement;
+        if (old === avatar) return;
+        if (old?.classList.contains("avatar")) old.append(still());
+        avatar.replaceChildren(frame);
+        clips.resume();
+      },
+      /** A reaction to a rating: Emma moves to that answer, and her avatar grows for a
+          moment to show her whole picture (the wave, the sad face), then settles back. */
+      react(avatar, next) {
+        api.dock(avatar);
+        api.set(next, 4200, true); // a rating always shows her big
+      },
+      /** Back to the big picture at the top (a new chat). */
+      undock() {
+        const old = frame.parentElement;
+        if (old?.classList.contains("avatar")) old.append(still());
+        button.append(frame);
+        clips.resume();
       },
     };
 

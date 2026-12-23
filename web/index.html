@@ -28,13 +28,14 @@
   <link rel="manifest" href="site.webmanifest">
   <meta name="theme-color" content="#f2f8f8">
 
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <!-- Not deferred: the first lines set the saved theme before anything is painted. -->
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="sound.js" defer></script>
 
-  <!-- The FAQPage text must stay identical to the visible text in "Cruise basics". -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -53,33 +54,6 @@
         "url": "__SITE_URL__/",
         "inLanguage": "en",
         "publisher": { "@id": "__SITE_URL__/#org" }
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "__SITE_URL__/#faq",
-        "isPartOf": { "@id": "__SITE_URL__/#site" },
-        "mainEntity": [
-          { "@type": "Question", "name": "How do I choose a cruise line?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Start with who is travelling. Big mainstream lines suit families and first-timers, premium lines are calmer, and luxury lines include more in the fare." } },
-          { "@type": "Question", "name": "Does the size of the ship matter?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Large ships have more restaurants, shows and pools. Small ships feel quieter and can dock in ports that large ships cannot reach." } },
-          { "@type": "Question", "name": "What are the main cabin categories?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Most ships sell four: inside, oceanview, balcony and suite. Price rises in that order, mainly for daylight, outdoor space and extra service." } },
-          { "@type": "Question", "name": "Which deck should I stay on?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Lower decks move less in rough water. Higher decks are closer to the pool and buffet. Check what sits directly above and below before you book." } },
-          { "@type": "Question", "name": "Is a cruise good for kids?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Big ships have kids' clubs by age group, pools and family cabins. Babies can usually sail from 6 months old, and some long voyages ask for 12 months, so check the line's rules before you book." } },
-          { "@type": "Question", "name": "What should I pack?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Pack light, because cabins have little storage. Keep medicines, documents and a swimsuit in your carry-on: checked bags can reach your cabin hours after you board. Check the line's list of items you can't bring, such as irons or candles." } },
-          { "@type": "Question", "name": "Which travel documents do I need?",
-            "acceptedAnswer": { "@type": "Answer", "text": "A valid passport is the safest choice, and some ports also need a visa. Some round-trip cruises from the US accept a birth certificate and photo ID instead, but a passport lets you fly home from any port if plans change." } },
-          { "@type": "Question", "name": "How does boarding day work?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Check in online before you sail and pick an arrival time. At the port you hand over your bags, show your documents and walk on board. Cabins are usually ready by early afternoon." } },
-          { "@type": "Question", "name": "Can I use wifi and my phone at sea?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes, but wifi on board is a paid package and speeds vary. At sea, keep your phone in airplane mode: the ship's own mobile network can be very expensive." } },
-          { "@type": "Question", "name": "Can I cruise with a disability or medical needs?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Lines offer accessible cabins, wheelchair help at the port and support for medical equipment, but accessible cabins are few. Tell the line about your needs when you book, not at the port." } }
-        ]
       }
     ]
   }
@@ -90,7 +64,8 @@
   <a class="skip" href="#question" data-i18n="skip">Skip to the question box</a>
 
   <header class="top">
-    <a class="brand" href="./" aria-label="CruiseMate AI, home" data-i18n-attr="aria-label:brand.label">
+    <!-- With JavaScript, the logo starts a new chat (app.js); without it, it reloads the page. -->
+    <a class="brand" id="brand" href="./" aria-label="CruiseMate AI, home" title="New chat" data-i18n-attr="aria-label:brand.label;title:answers.new">
       <img class="logo logo-on-light" src="assets/logo-light.svg" alt="" width="300" height="64">
       <img class="logo logo-on-dark" src="assets/logo-dark.svg" alt="" width="300" height="64">
     </a>
@@ -106,151 +81,87 @@
     </button>
   </header>
 
-  <main>
+  <!-- The conversation scrolls here, oldest at the top; the question box stays at the bottom. -->
+  <main class="thread" id="thread">
     <section class="hero" aria-labelledby="title">
-      <div class="intro"><div>
-        <h1 id="title" data-i18n="hero.title">Got a cruise question? Ask&nbsp;Emma.</h1>
-        <p data-i18n="hero.lead">Cruise lines, ships, categories, decks and cabins, explained in plain words.</p>
-      </div></div>
-
       <div class="stage" data-emma="idle">
         <button class="emma-btn" id="emma" type="button" aria-label="Say hello to Emma, your guest services host" data-i18n-attr="aria-label:emma.label">
           <!--
             EMMA, guest services host: one photo, and one short clip per situation
             (web/assets/emma/). Every clip starts on this photo, so app.js can fade
-            from one to the next. The clips are added by app.js.
+            from one to the next. The clips are added by app.js, and after the first
+            question app.js moves this frame into the avatar beside the newest answer.
           -->
-          <span class="porthole" id="emma-hero">
+          <span class="porthole" id="emma-frame">
             <img class="emma-still" src="assets/emma/emma.jpg" alt="" width="720" height="720" fetchpriority="high">
           </span>
         </button>
-
         <p class="bubble" id="bubble" aria-hidden="true"></p>
       </div>
 
-      <form class="ask" id="ask" action="#" novalidate>
-        <label class="sr" for="question" data-i18n="ask.label">Your cruise question</label>
-        <textarea id="question" name="question" rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Type your question" aria-describedby="hint" data-i18n-attr="placeholder:ask.placeholder"></textarea>
-        <button class="submit" id="submit" type="submit"><span>Submit</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-send" d="M4 12h15M13 5.500 19.500 12 13 18.500"/><rect class="i-stop" x="6.500" y="6.500" width="11" height="11" rx="2"/></svg>
-        </button>
-      </form>
-      <p class="hint" id="hint" data-i18n="ask.hint">Press Enter to submit, Shift + Enter for a new line.</p>
+      <div class="intro">
+        <h1 id="title" data-i18n="hero.title">Got a cruise question? Ask&nbsp;Emma.</h1>
+        <p data-i18n="hero.lead">Cruise lines, ships, categories, decks and cabins, explained in plain words.</p>
+      </div>
 
       <ul class="chips" aria-label="Example questions" data-i18n-attr="aria-label:chips.label">
         <li><button type="button" data-ask="What drink packages can I buy, and what do they include?" data-i18n-ask="chip.drinks.ask" data-i18n="chip.drinks">Drink packages</button></li>
         <li><button type="button" data-ask="What dining options are on board, and do I need to book?" data-i18n-ask="chip.dining.ask" data-i18n="chip.dining">Dining on board</button></li>
-        <li><button type="button" data-ask="How do I book shore excursions, and can I cancel them?" data-i18n-ask="chip.excursions.ask" data-i18n="chip.excursions">Shore excursions</button></li>
         <li><button type="button" data-ask="What happens if I need to cancel my cruise?" data-i18n-ask="chip.cancel.ask" data-i18n="chip.cancel">Cancelling a cruise</button></li>
         <li><button type="button" data-ask="What types of cabins and suites are there?" data-i18n-ask="chip.cabins.ask" data-i18n="chip.cabins">Cabin types</button></li>
       </ul>
     </section>
 
-    <section class="answers" id="answers" aria-labelledby="answers-title" hidden>
-      <div class="answers-head">
-        <h2 id="answers-title" data-i18n="answers.title">Your answers</h2>
-        <button class="retry new-chat" id="new-chat" type="button" data-i18n="answers.new">New chat</button>
-      </div>
-      <ol id="log"></ol>
-    </section>
+    <ol class="log" id="log" hidden></ol>
     <p class="sr" id="status" role="status"></p>
-
-    <section class="basics" aria-labelledby="basics-title">
-      <div class="basics-figure" id="full-emma" data-emma="idle" role="img" data-i18n-attr="aria-label:basics.figure" aria-label="Emma, the CruiseMate guest services host, in a teal uniform blazer and coral scarf, on a ship's deck by the sea"></div>
-      <div>
-        <h2 id="basics-title" data-i18n="basics.title">Cruise basics</h2>
-        <div class="topics">
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5c4-2.500 8 2.500 13 0v9c-5 2.500-9-2.500-13 0"/></svg>
-            <div><h3 data-i18n="basics.line.q">How do I choose a cruise line?</h3>
-            <p data-i18n="basics.line.a">Start with who is travelling. Big mainstream lines suit families and first-timers, premium lines are calmer, and luxury lines include more in the fare.</p>
-            <button type="button" data-i18n-ask="basics.line.ask" data-i18n="basics.line.button" data-ask="Which cruise line should I choose?">Ask Emma about cruise lines</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18l-2.500 5H6zM6 14v-4h11v4M9 10V6h4v4M3 22q2.250-1.500 4.500 0t4.500 0 4.500 0 4.500 0"/></svg>
-            <div><h3 data-i18n="basics.size.q">Does the size of the ship matter?</h3>
-            <p data-i18n="basics.size.a">Yes. Large ships have more restaurants, shows and pools. Small ships feel quieter and can dock in ports that large ships cannot reach.</p>
-            <button type="button" data-i18n-ask="basics.size.ask" data-i18n="basics.size.button" data-ask="How big are the largest cruise ships?">Ask Emma about ships</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500 12 21l9-4.500"/></svg>
-            <div><h3 data-i18n="basics.category.q">What are the main cabin categories?</h3>
-            <p data-i18n="basics.category.a">Most ships sell four: inside, oceanview, balcony and suite. Price rises in that order, mainly for daylight, outdoor space and extra service.</p>
-            <button type="button" data-i18n-ask="basics.category.ask" data-i18n="basics.category.button" data-ask="What is the difference between cabin categories?">Ask Emma about categories</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3"/></svg>
-            <div><h3 data-i18n="basics.deck.q">Which deck should I stay on?</h3>
-            <p data-i18n="basics.deck.a">Lower decks move less in rough water. Higher decks are closer to the pool and buffet. Check what sits directly above and below before you book.</p>
-            <button type="button" data-i18n-ask="basics.deck.ask" data-i18n="basics.deck.button" data-ask="Which deck should I stay on?">Ask Emma about decks</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="6" r="2.300"/><circle cx="16.500" cy="9" r="1.800"/><path d="M4 21v-6a4 4 0 0 1 8 0v6M13.500 21v-4a3 3 0 0 1 6 0v4"/></svg>
-            <div><h3 data-i18n="basics.kids.q">Is a cruise good for kids?</h3>
-            <p data-i18n="basics.kids.a">Yes. Big ships have kids' clubs by age group, pools and family cabins. Babies can usually sail from 6 months old, and some long voyages ask for 12 months, so check the line's rules before you book.</p>
-            <button type="button" data-i18n-ask="basics.kids.ask" data-i18n="basics.kids.button" data-ask="What is there for kids on a cruise, and how young can a baby sail?">Ask Emma about kids</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM9 8V5h6v3M9 12v4M15 12v4"/></svg>
-            <div><h3 data-i18n="basics.pack.q">What should I pack?</h3>
-            <p data-i18n="basics.pack.a">Pack light, because cabins have little storage. Keep medicines, documents and a swimsuit in your carry-on: checked bags can reach your cabin hours after you board. Check the line's list of items you can't bring, such as irons or candles.</p>
-            <button type="button" data-i18n-ask="basics.pack.ask" data-i18n="basics.pack.button" data-ask="What should I pack for a cruise, and what can't I bring?">Ask Emma about packing</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z"/><circle cx="12" cy="10" r="3"/><path d="M9 16.500h6"/></svg>
-            <div><h3 data-i18n="basics.documents.q">Which travel documents do I need?</h3>
-            <p data-i18n="basics.documents.a">A valid passport is the safest choice, and some ports also need a visa. Some round-trip cruises from the US accept a birth certificate and photo ID instead, but a passport lets you fly home from any port if plans change.</p>
-            <button type="button" data-i18n-ask="basics.documents.ask" data-i18n="basics.documents.button" data-ask="What travel documents do I need for a cruise?">Ask Emma about documents</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M3 12h11M10 8l4 4-4 4"/></svg>
-            <div><h3 data-i18n="basics.boarding.q">How does boarding day work?</h3>
-            <p data-i18n="basics.boarding.a">Check in online before you sail and pick an arrival time. At the port you hand over your bags, show your documents and walk on board. Cabins are usually ready by early afternoon.</p>
-            <button type="button" data-i18n-ask="basics.boarding.ask" data-i18n="basics.boarding.button" data-ask="How do check-in and boarding work on embarkation day?">Ask Emma about boarding</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 9a14 14 0 0 1 19 0M5.500 12.500a9.500 9.500 0 0 1 13 0M8.500 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.500" r="1"/></svg>
-            <div><h3 data-i18n="basics.wifi.q">Can I use wifi and my phone at sea?</h3>
-            <p data-i18n="basics.wifi.a">Yes, but wifi on board is a paid package and speeds vary. At sea, keep your phone in airplane mode: the ship's own mobile network can be very expensive.</p>
-            <button type="button" data-i18n-ask="basics.wifi.ask" data-i18n="basics.wifi.button" data-ask="How do wifi packages work on a cruise, and can I use my phone?">Ask Emma about wifi</button></div>
-          </article>
-          <article>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="1.800"/><path d="M5 8.500l7 1.500 7-1.500M12 10v5l-3 6M12 15l3 6"/></svg>
-            <div><h3 data-i18n="basics.access.q">Can I cruise with a disability or medical needs?</h3>
-            <p data-i18n="basics.access.a">Yes. Lines offer accessible cabins, wheelchair help at the port and support for medical equipment, but accessible cabins are few. Tell the line about your needs when you book, not at the port.</p>
-            <button type="button" data-i18n-ask="basics.access.ask" data-i18n="basics.access.button" data-ask="What help do cruise lines offer guests with disabilities or medical needs?">Ask Emma about accessibility</button></div>
-          </article>
-        </div>
-      </div>
-    </section>
   </main>
 
-  <footer class="foot">
-    <p data-i18n="footer">Portfolio project by Harout, synthetic data. Always confirm details with the cruise line before you book.</p>
-    <p><a class="code" href="https://github.com/harout-itology/cruisemate-ai" data-i18n="footer.code">See the source code on GitHub</a></p>
-    <details class="privacy">
-      <summary data-i18n="privacy">Privacy</summary>
-      <div>
-        <h2 data-i18n="privacy.saved.h">What we save</h2>
-        <p data-i18n="privacy.saved">When you ask a question, we save a scrambled (hashed) version of your IP address, your country, your device type (such as Windows computer or Android phone), the dates of your first and last visit, how many questions you asked and what the answers cost us. We use this to understand how the site is used, prevent abuse and control costs.</p>
-        <h2 data-i18n="privacy.notSaved.h">What we don't save</h2>
-        <p data-i18n="privacy.notSaved">We don't save your name, your real IP address, your questions or Emma's answers. Please don't type personal details into the chat.</p>
-        <h2 data-i18n="privacy.answers.h">How answers are made</h2>
-        <p data-i18n="privacy.answers">Your question and the recent chat are sent to Amazon Web Services, where AI writes the answer. AI can make mistakes, so check important details with the cruise line.</p>
-        <h2 data-i18n="privacy.browser.h">In your browser</h2>
-        <p data-i18n="privacy.browser">Your theme, language and current chat are kept in your browser and are not used for tracking.</p>
-        <h2 data-i18n="privacy.time.h">How long we keep it</h2>
-        <p data-i18n="privacy.time">We delete your visitor record 12 months after your last visit. If you rate an answer, the rating is deleted after 35 days.</p>
-        <!-- To show this part, put the address in the link twice and remove "hidden". -->
-        <div hidden>
-          <h2 data-i18n="privacy.contact.h">Contact</h2>
-          <p><span data-i18n="privacy.contact">Questions, or want your data deleted? Write to:</span> <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a></p>
-        </div>
-        <p><span data-i18n="privacy.country">Country data:</span> <a href="https://db-ip.com">IP Geolocation by DB-IP</a></p>
-      </div>
-    </details>
-  </footer>
+  <div class="dock">
+    <button class="to-bottom" id="to-bottom" type="button" aria-label="Scroll to the latest answer" data-i18n-attr="aria-label:chat.toBottom" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5.500 12.500 12 19l6.500-6.500"/></svg>
+    </button>
+    <form class="ask" id="ask" action="#" novalidate>
+      <label class="sr" for="question" data-i18n="ask.label">Your cruise question</label>
+      <textarea id="question" name="question" rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Type your question" aria-describedby="hint" data-i18n-attr="placeholder:ask.placeholder"></textarea>
+      <button class="submit" id="submit" type="submit"><span class="sr">Submit</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-send" d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/><rect class="i-stop" x="7" y="7" width="10" height="10" rx="1.500"/></svg>
+      </button>
+    </form>
+    <p class="sr" id="hint" data-i18n="ask.hint">Press Enter to submit, Shift + Enter for a new line.</p>
 
-  <noscript><p class="noscript">Asking a question needs JavaScript. The cruise basics on this page work without it.</p></noscript>
+    <footer class="foot">
+      <p data-i18n="footer">Synthetic data. Check details with the cruise line.</p>
+      <button class="link" id="privacy-open" type="button" aria-haspopup="dialog" data-i18n="privacy">Privacy</button>
+      <a class="code" href="https://github.com/harout-itology/cruisemate-ai" aria-label="See the source code on GitHub" title="See the source code on GitHub" data-i18n-attr="aria-label:footer.code;title:footer.code">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.580 0 0 3.580 0 8c0 3.540 2.290 6.530 5.470 7.590.4.070.55-.17.55-.38 0-.19-.01-.82-.01-1.490-2.010.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.130-.28-.15-.68-.52-.01-.53.63-.01 1.080.58 1.230.82.72 1.210 1.870.87 2.330.66.07-.52.28-.87.51-1.070-1.780-.2-3.640-.89-3.640-3.950 0-.87.31-1.590.82-2.150-.08-.2-.36-1.020.08-2.120 0 0 .67-.21 2.200.82.64-.18 1.320-.27 2-.27.68 0 1.360.09 2 .27 1.530-1.040 2.200-.82 2.200-.82.44 1.100.16 1.920.08 2.120.51.56.82 1.270.82 2.150 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.480 0 1.070-.01 1.930-.01 2.200 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.420-3.580-8-8-8z"/></svg>
+      </a>
+    </footer>
+  </div>
+
+  <dialog class="privacy" id="privacy" aria-labelledby="privacy-title">
+    <div class="privacy-head">
+      <h2 id="privacy-title" data-i18n="privacy">Privacy</h2>
+      <button class="close" id="privacy-close" type="button" aria-label="Close" data-i18n-attr="aria-label:privacy.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <h3 data-i18n="privacy.saved.h">What we save</h3>
+    <p data-i18n="privacy.saved">When you ask a question, we save a scrambled (hashed) version of your IP address, your country, your device type (such as Windows computer or Android phone), the dates of your first and last visit, how many questions you asked and what the answers cost us. We use this to understand how the site is used, prevent abuse and control costs.</p>
+    <h3 data-i18n="privacy.notSaved.h">What we don't save</h3>
+    <p data-i18n="privacy.notSaved">We don't save your name, your real IP address, your questions or Emma's answers. Please don't type personal details into the chat.</p>
+    <h3 data-i18n="privacy.answers.h">How answers are made</h3>
+    <p data-i18n="privacy.answers">Your question and the recent chat are sent to Amazon Web Services, where AI writes the answer. AI can make mistakes, so check important details with the cruise line.</p>
+    <h3 data-i18n="privacy.browser.h">In your browser</h3>
+    <p data-i18n="privacy.browser">Your theme, language and current chat are kept in your browser and are not used for tracking.</p>
+    <h3 data-i18n="privacy.time.h">How long we keep it</h3>
+    <p data-i18n="privacy.time">We delete your visitor record 12 months after your last visit. If you rate an answer, the rating is deleted after 35 days.</p>
+    <!-- To show this part, put the address in the link twice and remove "hidden". -->
+    <div hidden>
+      <h3 data-i18n="privacy.contact.h">Contact</h3>
+      <p><span data-i18n="privacy.contact">Questions, or want your data deleted? Write to:</span> <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a></p>
+    </div>
+  </dialog>
+
+  <noscript><p class="noscript">Asking a question needs JavaScript.</p></noscript>
 </body>
 </html>
